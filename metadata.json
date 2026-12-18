@@ -1,0 +1,6 @@
+{
+  "name": "GullyPass — Lane Captain Web Console",
+  "description": "1-tap bilingual parking lane occupancy reporter console for lane captains and watchmen with live status tracking, history log, and weekly reward tracker.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,199 @@
+export type AreaId = 'Sitabuldi' | 'Dharampeth' | 'Sadar';
+
+export type VehicleType = '2W' | '4W';
+
+export type ParkingRule = 'odd_only' | 'even_only' | 'all_days';
+
+export type ParityDay = 'ODD' | 'EVEN';
+
+export type ParityOverride = 'AUTO' | 'ODD' | 'EVEN';
+
+export type CaptainReportStatus = 'EMPTY' | 'HALF' | 'FULL';
+
+export type ComputedLaneStatus = 'GREEN' | 'YELLOW' | 'RED' | 'DISABLED';
+
+export type LanguageMode = 'BILINGUAL' | 'EN' | 'MR' | 'HI';
+
+export type EventCategory = 'REPORT' | 'CHECKIN' | 'CHECKOUT' | 'AUTO_EXPIRE' | 'PARITY' | 'WHATSAPP' | 'RESET';
+
+export interface SeedLane {
+  id: string;
+  name: string;
+  localName: string;
+  area: AreaId;
+  landmark: string;
+  coordinates: [number, number][]; // [lat, lng] polyline vertices
+  center: [number, number];
+  capacity2W: number;
+  capacity4W: number;
+  walkMinutes: number;
+  rule: ParkingRule;
+  evenRuleText: string;
+  oddRuleText: string;
+  evenRuleMr: string;
+  oddRuleMr: string;
+  captainStatus: CaptainReportStatus;
+  lastReportedAt: number;
+  lastCaptainNote?: string;
+}
+
+export interface ActiveCheckIn {
+  id: string;
+  laneId: string;
+  laneName: string;
+  vehicleType: VehicleType;
+  driverLabel: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface SystemEvent {
+  id: string;
+  category: EventCategory;
+  title: string;
+  detail: string;
+  laneId?: string;
+  timestamp: number;
+}
+
+export interface RewardClaim {
+  id: string;
+  phone: string;
+  operator: string;
+  amount: number;
+  claimedAt: number;
+}
+
+export interface PersistedStore {
+  lanes: SeedLane[];
+  checkIns: ActiveCheckIn[];
+  events: SystemEvent[];
+  parityOverride: ParityOverride;
+  weeklyUpdateCount: number;
+  weeklyTarget: number;
+  rewardAmount: number;
+  claims: RewardClaim[];
+}
+
+export interface ComputedLane extends SeedLane {
+  isLegalToday: boolean;
+  occupancyScore: number; // 0..1
+  confidence: number; // 0..100
+  status: ComputedLaneStatus;
+  active2W: number;
+  active4W: number;
+  free2W: number;
+  free4W: number;
+  totalCapacity: number;
+  totalActive: number;
+  totalFree: number;
+  minutesSinceUpdate: number;
+  googleMapsUrl: string;
+}
+
+export interface DashboardKPIs {
+  totalCapacity: number;
+  totalActiveCheckIns: number;
+  utilizationPercent: number;
+  avgConfidence: number;
+  legalOpenLanes: number;
+  totalLanes: number;
+  disabledLanes: number;
+  fullLanes: number;
+}
+
+export interface ServerStateSnapshot {
+  serverTime: number;
+  calendarParity: ParityDay;
+  parityOverride: ParityOverride;
+  effectiveParity: ParityDay;
+  lanes: ComputedLane[];
+  checkIns: ActiveCheckIn[];
+  events: SystemEvent[];
+  kpis: DashboardKPIs;
+  weeklyUpdateCount: number;
+  weeklyTarget: number;
+  rewardAmount: number;
+  claims: RewardClaim[];
+}
+
+export interface WhatsAppRequest {
+  message: string;
+  lat?: number;
+  lng?: number;
+  vehicleType?: VehicleType;
+}
+
+export interface WhatsAppResponse {
+  ok: boolean;
+  reply: string;
+  effectiveParity: ParityDay;
+  vehicleType: VehicleType;
+  lane: {
+    id: string;
+    name: string;
+    area: AreaId;
+    freeSpots: number;
+    walkMinutes: number;
+    distanceMeters: number;
+    status: ComputedLaneStatus;
+    confidence: number;
+    googleMapsUrl: string;
+  } | null;
+}
+
+export const AREA_CENTERS: Record<AreaId, { center: [number, number]; zoom: number; label: string }> = {
+  Sitabuldi: { center: [21.1458, 79.0882], zoom: 16, label: 'Sitabuldi' },
+  Dharampeth: { center: [21.1422, 79.0600], zoom: 16, label: 'Dharampeth' },
+  Sadar: { center: [21.1605, 79.0806], zoom: 16, label: 'Sadar' },
+};
+
+export const CHECKIN_DURATION_MS = 60 * 60 * 1000; // 60 minutes passive auto-checkout
+export const PARKING_RETENTION_DAYS = 7;
+export const PARKING_RETENTION_MS = PARKING_RETENTION_DAYS * 24 * 60 * 60 * 1000; // 1 week
+
+export type CaptainShift = 'Morning (7am-2pm)' | 'Evening (2pm-9pm)' | 'Full Day (8am-8pm)';
+export type TelecomOperator = 'Jio' | 'Airtel' | 'Vi' | 'BSNL';
+
+export interface CaptainProfile {
+  id: string;
+  fullName: string;
+  mobile: string;
+  maskedMobile: string;
+  assignedLaneId: string;
+  assignedLaneName: string;
+  area: AreaId;
+  badgeId: string;
+  idProofLast4: string;
+  shift: CaptainShift;
+  address: string;
+  emergencyContact: string;
+  upiOperator: TelecomOperator;
+  createdAt: number;
+  lastLoginAt: number | null;
+}
+
+export interface CaptainRegistrationInput {
+  fullName: string;
+  mobile: string;
+  assignedLaneId: string;
+  shift: CaptainShift;
+  idProofLast4: string;
+  address: string;
+  emergencyContact: string;
+  upiOperator: TelecomOperator;
+}
+
+export interface ParkingRecord {
+  id: string;
+  recordType: 'REPORT' | 'CHECKIN' | 'CHECKOUT' | 'AUTO_EXPIRE';
+  laneId: string;
+  laneName: string;
+  area: AreaId;
+  status: CaptainReportStatus | null;
+  vehicleType: VehicleType | null;
+  captainId: string | null;
+  captainName: string | null;
+  note: string | null;
+  createdAt: number;
+}
