@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
-import { ExternalLink, CheckCircle2, Clock, ShieldCheck, Ban } from 'lucide-react';
+import { ExternalLink, CheckCircle2, Clock, ShieldCheck, Ban, CalendarPlus } from 'lucide-react';
 import type { AreaId, ComputedLane, ComputedLaneStatus, VehicleType } from '../types';
 import { AREA_CENTERS } from '../types';
+import { useI18n } from '../i18n';
 
 interface NagpurMapProps {
   lanes: ComputedLane[];
@@ -12,6 +13,7 @@ interface NagpurMapProps {
   focusArea?: AreaId | null;
   focusLaneId?: string | null;
   onCheckIn?: (lane: ComputedLane, vehicleType: VehicleType) => void;
+  onReserveLane?: (lane: ComputedLane, vehicleType: VehicleType) => void;
   compact?: boolean;
 }
 
@@ -71,11 +73,14 @@ function LanePopupCard({
   lane,
   vehicleType,
   onCheckIn,
+  onReserveLane,
 }: {
   lane: ComputedLane;
   vehicleType?: VehicleType;
   onCheckIn?: (lane: ComputedLane, vehicleType: VehicleType) => void;
+  onReserveLane?: (lane: ComputedLane, vehicleType: VehicleType) => void;
 }) {
+  const { t } = useI18n();
   const vehicleLabel = vehicleType
     ? vehicleType === '2W'
       ? 'Two-Wheeler (2W)'
@@ -150,7 +155,7 @@ function LanePopupCard({
           className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-label-sm text-light-on-surface hover:bg-light-surface-container whitespace-nowrap"
         >
           <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>Google Maps</span>
+          <span>{t('driver.openInMaps')}</span>
         </a>
         <button
           type="button"
@@ -158,9 +163,19 @@ function LanePopupCard({
           onClick={() => onCheckIn?.(lane, checkinVehicle)}
           className="inline-flex items-center justify-center px-2.5 py-2 rounded-sm bg-status-free text-on-status-free text-label-sm hover:bg-light-primary disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
         >
-          I Parked Here
+          {t('driver.parkedHere')}
         </button>
       </div>
+      {onReserveLane && lane.isLegalToday && (
+        <button
+          type="button"
+          onClick={() => onReserveLane(lane, checkinVehicle)}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-sm bg-light-secondary text-light-on-secondary text-label-sm hover:opacity-95 whitespace-nowrap"
+        >
+          <CalendarPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('driver.reserveSlot')}</span>
+        </button>
+      )}
     </div>
   );
 }
@@ -172,8 +187,10 @@ export function NagpurMap({
   focusArea = null,
   focusLaneId = null,
   onCheckIn,
+  onReserveLane,
   compact = false,
 }: NagpurMapProps) {
+  const { t } = useI18n();
   const [activeJump, setActiveJump] = useState<AreaId>('Sitabuldi');
   const [flyTarget, setFlyTarget] = useState<{ center: [number, number]; zoom: number } | null>(null);
   const lastFocusLaneRef = useRef<string | null>(null);
@@ -292,14 +309,24 @@ export function NagpurMap({
                 }}
               >
                 <Popup>
-                  <LanePopupCard lane={lane} vehicleType={vehicleType} onCheckIn={onCheckIn} />
+                  <LanePopupCard
+                    lane={lane}
+                    vehicleType={vehicleType}
+                    onCheckIn={onCheckIn}
+                    onReserveLane={onReserveLane}
+                  />
                 </Popup>
               </Polyline>
 
               {icon && (
                 <Marker position={lane.center} icon={icon}>
                   <Popup>
-                    <LanePopupCard lane={lane} vehicleType={vehicleType} onCheckIn={onCheckIn} />
+                    <LanePopupCard
+                      lane={lane}
+                      vehicleType={vehicleType}
+                      onCheckIn={onCheckIn}
+                      onReserveLane={onReserveLane}
+                    />
                   </Popup>
                 </Marker>
               )}
@@ -316,19 +343,19 @@ export function NagpurMap({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3.5 h-1.5 rounded-full bg-[#10B981]" />
-            <span>Free</span>
+            <span>{t('common.free')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3.5 h-1.5 rounded-full bg-[#F59E0B]" />
-            <span>Filling</span>
+            <span>{t('driver.fillingFast')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3.5 h-1.5 rounded-full bg-[#EF4444]" />
-            <span>Full</span>
+            <span>{t('common.full')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-4 h-0 border-t-2 border-dashed border-[#64748B]" />
-            <span>Odd/Even off</span>
+            <span>{t('common.closed')}</span>
           </span>
         </div>
         {!compact && (

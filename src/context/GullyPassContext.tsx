@@ -2,18 +2,26 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import type {
   ActiveCheckIn,
+  AdminAuthStatus,
+  AuditLogEntry,
+  BookingSummary,
+  CaptainAvailability,
   CaptainProfile,
   CaptainRegistrationInput,
   CaptainReportStatus,
+  CaptainShift,
+  DriverLocalBooking,
   ParityOverride,
   ParkingRecord,
   ServerStateSnapshot,
+  TelecomOperator,
   VehicleType,
   WhatsAppRequest,
   WhatsAppResponse,
 } from '../types';
 
 const MY_CHECKIN_KEY = 'gullypass_my_checkin_id';
+const MY_BOOKINGS_KEY = 'gullypass_driver_bookings_v1';
 
 export interface SendOtpResult {
   ok: boolean;
@@ -38,26 +46,99 @@ export interface RegisterCaptainResult {
   message?: string;
 }
 
+export interface AvailabilityResult {
+  ok: boolean;
+  available: boolean;
+  isLegalForDate: boolean;
+  slotParity: 'ODD' | 'EVEN';
+  capacity: number;
+  overlapping: number;
+  freeSlots: number;
+  durationMinutes: number;
+  amountInr: number;
+  error?: string;
+}
+
+export interface QrVerifyResult {
+  ok: boolean;
+  canApprove?: boolean;
+  warning?: string | null;
+  booking?: BookingSummary;
+  code?: string;
+  error?: string;
+}
+
 interface GullyPassContextValue {
   state: ServerStateSnapshot | null;
   connected: boolean;
   loading: boolean;
   error: string | null;
   myCheckIn: ActiveCheckIn | null;
+  myBookings: DriverLocalBooking[];
   captain: CaptainProfile | null;
+  adminAuth: AdminAuthStatus;
   toast: { message: string; tone: 'success' | 'error' | 'info' } | null;
   clearToast: () => void;
+
+  // Captain auth & lane actions
   sendCaptainOtp: (mobile: string) => Promise<SendOtpResult>;
   verifyCaptainOtp: (mobile: string, otp: string) => Promise<VerifyOtpResult>;
+  checkCaptainMobile: (mobile: string) => Promise<{ ok: boolean; registered: boolean; active: boolean; error?: string }>;
+  verifyCaptainFirebaseToken: (idToken: string) => Promise<VerifyOtpResult & { notRegistered?: boolean }>;
   registerCaptain: (input: CaptainRegistrationInput) => Promise<RegisterCaptainResult>;
   logoutCaptain: () => Promise<void>;
-  fetchCaptains: () => Promise<CaptainProfile[]>;
-  fetchParkingRecords: () => Promise<{ retentionDays: number; records: ParkingRecord[] }>;
+  setCaptainAvailability: (status: CaptainAvailability) => Promise<boolean>;
+  fetchCaptainBookings: () => Promise<BookingSummary[]>;
+  verifyCaptainQr: (qrToken: string) => Promise<QrVerifyResult>;
+  approveCaptainQr: (bookingId: string, qrToken: string) => Promise<{ ok: boolean; error?: string; booking?: BookingSummary }>;
+  startCaptainParking: (bookingId: string) => Promise<{ ok: boolean; error?: string; booking?: BookingSummary }>;
+  rejectCaptainQr: (bookingId: string, qrToken: string, reason?: string) => Promise<{ ok: boolean; error?: string; booking?: BookingSummary }>;
   reportStatus: (laneId: string, status: CaptainReportStatus, note?: string) => Promise<boolean>;
+  claimReward: (phone: string, operator: string) => Promise<boolean>;
+
+  // Driver check-in & reservation actions
   checkIn: (laneId: string, vehicleType: VehicleType, driverLabel?: string) => Promise<ActiveCheckIn | null>;
   checkOut: (checkInId: string) => Promise<boolean>;
+  checkBookingAvailability: (laneId: string, vehicleType: VehicleType, startTime: number, endTime: number) => Promise<AvailabilityResult>;
+  createBooking: (input: {
+    laneId: string;
+    vehicleType: VehicleType;
+    vehicleReg: string;
+    driverName: string;
+    driverMobile: string;
+    startTime: number;
+    endTime: number;
+  }) => Promise<{ ok: boolean; booking?: DriverLocalBooking; error?: string }>;
+  markBookingArrived: (bookingId: string, qrToken: string) => Promise<boolean>;
+  cancelBooking: (bookingId: string, qrToken: string) => Promise<boolean>;
+  completeBooking: (bookingId: string, qrToken?: string) => Promise<boolean>;
+  payBookingPenalty: (bookingId: string, qrToken: string) => Promise<boolean>;
+
+  // Admin auth & management
+  refreshAdminAuth: () => Promise<void>;
+  setupAdmin: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
+  loginAdmin: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
+  logoutAdmin: () => Promise<void>;
+  fetchCaptains: () => Promise<CaptainProfile[]>;
+  addAdminCaptain: (input: CaptainRegistrationInput) => Promise<{ ok: boolean; error?: string }>;
+  updateAdminCaptain: (
+    id: string,
+    patch: Partial<{
+      fullName: string;
+      assignedLaneId: string;
+      shift: CaptainShift;
+      address: string;
+      upiOperator: TelecomOperator;
+      isActive: boolean;
+      availabilityStatus: CaptainAvailability;
+    }>
+  ) => Promise<{ ok: boolean; error?: string }>;
+  fetchAdminBookings: () => Promise<BookingSummary[]>;
+  waiveAdminPenalty: (bookingId: string) => Promise<boolean>;
+  simulateAdminBookingExpiry: (bookingId: string) => Promise<boolean>;
+  fetchAdminAuditLogs: () => Promise<AuditLogEntry[]>;
+  fetchParkingRecords: () => Promise<{ retentionDays: number; records: ParkingRecord[] }>;
   setParityOverride: (override: ParityOverride) => Promise<boolean>;
-  claimReward: (phone: string, operator: string) => Promise<boolean>;
   resetDemo: () => Promise<boolean>;
   sendWhatsAppMock: (payload: WhatsAppRequest) => Promise<WhatsAppResponse | null>;
 }
@@ -74,13 +155,29 @@ function readStoredCheckInId(): string | null {
 
 function writeStoredCheckInId(id: string | null): void {
   try {
-    if (id) {
-      window.localStorage.setItem(MY_CHECKIN_KEY, id);
-    } else {
-      window.localStorage.removeItem(MY_CHECKIN_KEY);
-    }
+    if (id) window.localStorage.setItem(MY_CHECKIN_KEY, id);
+    else window.localStorage.removeItem(MY_CHECKIN_KEY);
   } catch {
-    // Ignore storage errors safely
+    // Ignore storage errors
+  }
+}
+
+function readStoredBookings(): DriverLocalBooking[] {
+  try {
+    const raw = window.localStorage.getItem(MY_BOOKINGS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredBookings(bookings: DriverLocalBooking[]): void {
+  try {
+    window.localStorage.setItem(MY_BOOKINGS_KEY, JSON.stringify(bookings.slice(0, 30)));
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -90,19 +187,26 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [myCheckInId, setMyCheckInId] = useState<string | null>(() => readStoredCheckInId());
+  const [myBookings, setMyBookings] = useState<DriverLocalBooking[]>(() => readStoredBookings());
 
-  // Captain session token stays strictly in React memory (never persisted to localStorage)
+  // Role session tokens stay strictly in React memory (never localStorage)
   const [captain, setCaptain] = useState<CaptainProfile | null>(null);
   const [captainToken, setCaptainToken] = useState<string | null>(null);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminAuth, setAdminAuth] = useState<AdminAuthStatus>({
+    configured: false,
+    envManaged: false,
+    authenticated: false,
+  });
 
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const bookingsRef = useRef<DriverLocalBooking[]>(myBookings);
+  bookingsRef.current = myBookings;
 
   const showToast = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, tone });
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
@@ -116,6 +220,52 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     }
     setToast(null);
   }, []);
+
+  const syncDriverBookings = useCallback(async () => {
+    const current = bookingsRef.current;
+    if (current.length === 0) return;
+    try {
+      const res = await fetch('/api/bookings/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: current.map((b) => ({ id: b.id, qrToken: b.qrToken })) }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { bookings?: BookingSummary[] };
+      if (!Array.isArray(data.bookings)) return;
+      const map = new Map(data.bookings.map((b) => [b.id, b]));
+      setMyBookings((prev) => {
+        const next = prev.map((item) => {
+          const fresh = map.get(item.id);
+          return fresh ? { ...fresh, qrToken: item.qrToken } : item;
+        });
+        writeStoredBookings(next);
+        return next;
+      });
+    } catch {
+      // Non-fatal background sync
+    }
+  }, []);
+
+  const refreshAdminAuth = useCallback(async () => {
+    try {
+      const headers: Record<string, string> = {};
+      if (adminToken) headers.Authorization = `Bearer ${adminToken}`;
+      const res = await fetch('/api/admin/auth/status', { headers });
+      if (!res.ok) return;
+      const data = (await res.json()) as AdminAuthStatus;
+      setAdminAuth(data);
+      if (!data.authenticated && adminToken) {
+        setAdminToken(null);
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }, [adminToken]);
+
+  useEffect(() => {
+    refreshAdminAuth();
+  }, [refreshAdminAuth]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -131,6 +281,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           setState(data);
           setLoading(false);
           setError(null);
+          syncDriverBookings();
         }
       } catch (err) {
         if (!isCancelled) {
@@ -143,7 +294,6 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     function connectStream() {
       if (isCancelled) return;
       eventSource = new EventSource('/api/stream');
-
       eventSource.addEventListener('state', (event) => {
         try {
           const parsed = JSON.parse((event as MessageEvent).data) as ServerStateSnapshot;
@@ -152,16 +302,15 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
             setConnected(true);
             setLoading(false);
             setError(null);
+            syncDriverBookings();
           }
         } catch {
-          // Ignore malformed SSE payload
+          // Ignore malformed payload
         }
       });
-
       eventSource.onopen = () => {
         if (!isCancelled) setConnected(true);
       };
-
       eventSource.onerror = () => {
         if (isCancelled) return;
         setConnected(false);
@@ -180,7 +329,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
-  }, []);
+  }, [syncDriverBookings]);
 
   const myCheckIn = useMemo(() => {
     if (!state || !myCheckInId) return null;
@@ -194,6 +343,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     }
   }, [state, myCheckInId]);
 
+  // ---------------- Captain Actions ----------------
   const sendCaptainOtp = useCallback(async (mobile: string): Promise<SendOtpResult> => {
     try {
       const res = await fetch('/api/captain/otp/send', {
@@ -203,11 +353,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        return {
-          ok: false,
-          error: data?.error ?? 'Could not send OTP.',
-          notRegistered: Boolean(data?.notRegistered),
-        };
+        return { ok: false, error: data?.error ?? 'Could not send OTP.', notRegistered: Boolean(data?.notRegistered) };
       }
       return {
         ok: true,
@@ -230,9 +376,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ mobile, otp }),
         });
         const data = await res.json();
-        if (!res.ok) {
-          return { ok: false, error: data?.error ?? 'OTP verification failed.' };
-        }
+        if (!res.ok) return { ok: false, error: data?.error ?? 'OTP verification failed.' };
         setCaptainToken(data.token);
         setCaptain(data.captain);
         showToast(`Signed in as ${data.captain.fullName} (${data.captain.badgeId}).`, 'success');
@@ -253,9 +397,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify(input),
         });
         const data = await res.json();
-        if (!res.ok) {
-          return { ok: false, error: data?.error ?? 'Registration failed.' };
-        }
+        if (!res.ok) return { ok: false, error: data?.error ?? 'Registration failed.' };
         showToast(`Captain registered (${data.captain.badgeId}). Sign in with OTP.`, 'success');
         return { ok: true, captain: data.captain, message: data.message };
       } catch {
@@ -274,40 +416,143 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         });
       }
     } catch {
-      // Clear local session regardless of network outcome
+      // Ignore error
     }
     setCaptainToken(null);
     setCaptain(null);
     showToast('Signed out of Lane Captain console.', 'info');
   }, [captainToken, showToast]);
 
-  const fetchCaptains = useCallback(async (): Promise<CaptainProfile[]> => {
+  const setCaptainAvailability = useCallback(
+    async (status: CaptainAvailability) => {
+      if (!captainToken) return false;
+      try {
+        const res = await fetch('/api/captain/availability', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${captainToken}`,
+          },
+          body: JSON.stringify({ availabilityStatus: status }),
+        });
+        const data = await res.json();
+        if (!res.ok) return false;
+        if (data.captain) setCaptain(data.captain);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [captainToken]
+  );
+
+  const fetchCaptainBookings = useCallback(async (): Promise<BookingSummary[]> => {
+    if (!captainToken) return [];
     try {
-      const res = await fetch('/api/admin/captains');
+      const res = await fetch('/api/captain/bookings', {
+        headers: { Authorization: `Bearer ${captainToken}` },
+      });
       if (!res.ok) return [];
       const data = await res.json();
-      return Array.isArray(data.captains) ? data.captains : [];
+      return Array.isArray(data.bookings) ? data.bookings : [];
     } catch {
       return [];
     }
-  }, []);
+  }, [captainToken]);
 
-  const fetchParkingRecords = useCallback(async (): Promise<{
-    retentionDays: number;
-    records: ParkingRecord[];
-  }> => {
-    try {
-      const res = await fetch('/api/parking-records?limit=100');
-      if (!res.ok) return { retentionDays: 7, records: [] };
-      const data = await res.json();
-      return {
-        retentionDays: typeof data.retentionDays === 'number' ? data.retentionDays : 7,
-        records: Array.isArray(data.records) ? data.records : [],
-      };
-    } catch {
-      return { retentionDays: 7, records: [] };
-    }
-  }, []);
+  const verifyCaptainQr = useCallback(
+    async (qrToken: string): Promise<QrVerifyResult> => {
+      if (!captainToken) return { ok: false, error: 'Sign in as Captain first.' };
+      try {
+        const res = await fetch('/api/captain/qr/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${captainToken}`,
+          },
+          body: JSON.stringify({ qrToken }),
+        });
+        const data = await res.json();
+        if (!res.ok) return { ok: false, error: data?.error, code: data?.code, booking: data?.booking };
+        return { ok: true, canApprove: data.canApprove, warning: data.warning, booking: data.booking };
+      } catch {
+        return { ok: false, error: 'Network error verifying QR.' };
+      }
+    },
+    [captainToken]
+  );
+
+  const approveCaptainQr = useCallback(
+    async (bookingId: string, qrToken: string) => {
+      if (!captainToken) return { ok: false, error: 'Sign in as Captain first.' };
+      try {
+        const res = await fetch('/api/captain/qr/approve', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${captainToken}`,
+          },
+          body: JSON.stringify({ bookingId, qrToken }),
+        });
+        const data = await res.json();
+        if (!res.ok) return { ok: false, error: data?.error ?? 'Approval failed.' };
+        showToast(`Booking ${bookingId} approved!`, 'success');
+        syncDriverBookings();
+        return { ok: true, booking: data.booking };
+      } catch {
+        return { ok: false, error: 'Network error approving booking.' };
+      }
+    },
+    [captainToken, showToast, syncDriverBookings]
+  );
+
+  const startCaptainParking = useCallback(
+    async (bookingId: string) => {
+      if (!captainToken) return { ok: false, error: 'Sign in as Captain first.' };
+      try {
+        const res = await fetch('/api/captain/qr/start', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${captainToken}`,
+          },
+          body: JSON.stringify({ bookingId }),
+        });
+        const data = await res.json();
+        if (!res.ok) return { ok: false, error: data?.error ?? 'Could not start parking.' };
+        showToast(`Parking active for ${bookingId}.`, 'info');
+        syncDriverBookings();
+        return { ok: true, booking: data.booking };
+      } catch {
+        return { ok: false, error: 'Network error.' };
+      }
+    },
+    [captainToken, showToast, syncDriverBookings]
+  );
+
+  const rejectCaptainQr = useCallback(
+    async (bookingId: string, qrToken: string, reason?: string) => {
+      if (!captainToken) return { ok: false, error: 'Sign in as Captain first.' };
+      try {
+        const res = await fetch('/api/captain/qr/reject', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${captainToken}`,
+          },
+          body: JSON.stringify({ bookingId, qrToken, reason }),
+        });
+        const data = await res.json();
+        if (!res.ok) return { ok: false, error: data?.error ?? 'Rejection failed.' };
+        showToast(`Booking ${bookingId} rejected.`, 'info');
+        syncDriverBookings();
+        return { ok: true, booking: data.booking };
+      } catch {
+        return { ok: false, error: 'Network error rejecting booking.' };
+      }
+    },
+    [captainToken, showToast, syncDriverBookings]
+  );
 
   const reportStatus = useCallback(
     async (laneId: string, status: CaptainReportStatus, note?: string) => {
@@ -334,7 +579,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           return false;
         }
         setState(data.state);
-        showToast(`Reported ${status} — saved to 7-day log & live maps updated.`, 'success');
+        showToast(`Reported ${status} — live maps updated.`, 'success');
         return true;
       } catch {
         showToast('Network error while reporting lane status.', 'error');
@@ -344,6 +589,38 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     [captainToken, showToast]
   );
 
+  const claimReward = useCallback(
+    async (phone: string, operator: string) => {
+      if (!captainToken) {
+        showToast('Sign in as a Lane Captain to claim rewards.', 'error');
+        return false;
+      }
+      try {
+        const res = await fetch('/api/admin/claim', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${captainToken}`,
+          },
+          body: JSON.stringify({ phone, operator }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data?.error ?? 'Could not save reward claim.', 'error');
+          return false;
+        }
+        setState(data.state);
+        showToast(`₹${data.claim.amount} recharge queued for ${data.claim.operator}.`, 'success');
+        return true;
+      } catch {
+        showToast('Network error saving reward claim.', 'error');
+        return false;
+      }
+    },
+    [captainToken, showToast]
+  );
+
+  // ---------------- Driver Check-in & Reservations ----------------
   const checkIn = useCallback(
     async (laneId: string, vehicleType: VehicleType, driverLabel?: string) => {
       try {
@@ -398,12 +675,467 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     [myCheckInId, showToast]
   );
 
+  const checkBookingAvailability = useCallback(
+    async (
+      laneId: string,
+      vehicleType: VehicleType,
+      startTime: number,
+      endTime: number
+    ): Promise<AvailabilityResult> => {
+      const qs = new URLSearchParams({
+        laneId,
+        vehicleType,
+        startTime: String(startTime),
+        endTime: String(endTime),
+      });
+      try {
+        const res = await fetch(`/api/bookings/availability?${qs.toString()}`);
+        const data = await res.json();
+        if (!res.ok) {
+          return {
+            ok: false,
+            available: false,
+            isLegalForDate: false,
+            slotParity: 'EVEN',
+            capacity: 0,
+            overlapping: 0,
+            freeSlots: 0,
+            durationMinutes: 0,
+            amountInr: 0,
+            error: data?.error,
+          };
+        }
+        return data as AvailabilityResult;
+      } catch {
+        return {
+          ok: false,
+          available: false,
+          isLegalForDate: false,
+          slotParity: 'EVEN',
+          capacity: 0,
+          overlapping: 0,
+          freeSlots: 0,
+          durationMinutes: 0,
+          amountInr: 0,
+          error: 'Network error checking availability.',
+        };
+      }
+    },
+    []
+  );
+
+  const createBooking = useCallback(
+    async (input: {
+      laneId: string;
+      vehicleType: VehicleType;
+      vehicleReg: string;
+      driverName: string;
+      driverMobile: string;
+      startTime: number;
+      endTime: number;
+    }) => {
+      try {
+        const res = await fetch('/api/bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        const data = await res.json();
+        if (!res.ok) return { ok: false, error: data?.error ?? 'Could not create reservation.' };
+        const full: DriverLocalBooking = { ...data.booking, qrToken: data.qrToken };
+        setMyBookings((prev) => {
+          const next = [full, ...prev].slice(0, 30);
+          writeStoredBookings(next);
+          return next;
+        });
+        showToast(`Booking ${full.id} confirmed! Unique QR pass ready.`, 'success');
+        return { ok: true, booking: full };
+      } catch {
+        return { ok: false, error: 'Network error creating booking.' };
+      }
+    },
+    [showToast]
+  );
+
+  const markBookingArrived = useCallback(
+    async (bookingId: string, qrToken: string) => {
+      try {
+        const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/arrive`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ qrToken }),
+        });
+        if (!res.ok) return false;
+        await syncDriverBookings();
+        showToast('Status updated: Awaiting Parking Verification.', 'info');
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [showToast, syncDriverBookings]
+  );
+
+  const cancelBooking = useCallback(
+    async (bookingId: string, qrToken: string) => {
+      try {
+        const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ qrToken }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data?.error ?? 'Could not cancel booking.', 'error');
+          return false;
+        }
+        await syncDriverBookings();
+        showToast(`Booking ${bookingId} cancelled.`, 'info');
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [showToast, syncDriverBookings]
+  );
+
+  const completeBooking = useCallback(
+    async (bookingId: string, qrToken?: string) => {
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        const token = captainToken ?? adminToken;
+        if (!qrToken && token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/complete`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(qrToken ? { qrToken } : {}),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data?.error ?? 'Could not complete parking.', 'error');
+          return false;
+        }
+        await syncDriverBookings();
+        if (data?.penaltyApplied && data?.booking?.penaltyInr) {
+          showToast(
+            `Completed late — ₹${data.booking.penaltyInr} overstay penalty applied (${data.booking.overdueMinutes}m overdue).`,
+            'error'
+          );
+        } else {
+          showToast(`Parking completed for ${bookingId}.`, 'success');
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [adminToken, captainToken, showToast, syncDriverBookings]
+  );
+
+  const checkCaptainMobile = useCallback(async (mobile: string) => {
+    try {
+      const res = await fetch(`/api/captain/mobile-check?mobile=${encodeURIComponent(mobile)}`);
+      const data = await res.json();
+      if (!res.ok) return { ok: false, registered: false, active: false, error: data?.error };
+      return {
+        ok: true,
+        registered: Boolean(data.registered),
+        active: Boolean(data.active),
+      };
+    } catch {
+      return { ok: false, registered: false, active: false, error: 'Network error checking registration.' };
+    }
+  }, []);
+
+  const verifyCaptainFirebaseToken = useCallback(
+    async (idToken: string): Promise<VerifyOtpResult & { notRegistered?: boolean }> => {
+      try {
+        const res = await fetch('/api/captain/auth/firebase', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: data?.error ?? 'Firebase OTP verification failed.',
+            notRegistered: Boolean(data?.notRegistered),
+          };
+        }
+        setCaptainToken(data.token);
+        setCaptain(data.captain);
+        showToast(`Signed in as ${data.captain.fullName} (Firebase OTP)`, 'success');
+        return { ok: true, captain: data.captain };
+      } catch {
+        return { ok: false, error: 'Network error verifying Firebase token.' };
+      }
+    },
+    [showToast]
+  );
+
+  const payBookingPenalty = useCallback(
+    async (bookingId: string, qrToken: string) => {
+      try {
+        const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/pay-penalty`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ qrToken }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data?.error ?? 'Could not pay penalty.', 'error');
+          return false;
+        }
+        await syncDriverBookings();
+        showToast(`Penalty cleared for ${bookingId}.`, 'success');
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [showToast, syncDriverBookings]
+  );
+
+  const waiveAdminPenalty = useCallback(
+    async (bookingId: string) => {
+      if (!adminToken) return false;
+      try {
+        const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/waive-penalty`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data?.error ?? 'Could not waive penalty.', 'error');
+          return false;
+        }
+        await syncDriverBookings();
+        showToast(`Penalty waived for ${bookingId}.`, 'info');
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [adminToken, showToast, syncDriverBookings]
+  );
+
+  const simulateAdminBookingExpiry = useCallback(
+    async (bookingId: string) => {
+      if (!adminToken) return false;
+      try {
+        const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/simulate-expiry`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({ overdueMinutes: 18 }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data?.error ?? 'Could not simulate expiry.', 'error');
+          return false;
+        }
+        await syncDriverBookings();
+        showToast(
+          `Simulated expiry on ${bookingId} — ₹${data.booking?.penaltyInr ?? 0} penalty applied.`,
+          'info'
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [adminToken, showToast, syncDriverBookings]
+  );
+
+  // ---------------- Admin Auth & Management ----------------
+  const setupAdmin = useCallback(async (passcode: string) => {
+    try {
+      const res = await fetch('/api/admin/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode }),
+      });
+      const data = await res.json();
+      if (!res.ok) return { ok: false, error: data?.error ?? 'Setup failed.' };
+      setAdminToken(data.token);
+      setAdminAuth({ configured: true, envManaged: false, authenticated: true });
+      showToast('Admin passcode created and signed in.', 'success');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error during admin setup.' };
+    }
+  }, [showToast]);
+
+  const loginAdmin = useCallback(async (passcode: string) => {
+    try {
+      const res = await fetch('/api/admin/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode }),
+      });
+      const data = await res.json();
+      if (!res.ok) return { ok: false, error: data?.error ?? 'Invalid passcode.' };
+      setAdminToken(data.token);
+      setAdminAuth((prev) => ({ ...prev, configured: true, authenticated: true }));
+      showToast('Signed in to Admin Dashboard.', 'success');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error signing in.' };
+    }
+  }, [showToast]);
+
+  const logoutAdmin = useCallback(async () => {
+    try {
+      if (adminToken) {
+        await fetch('/api/admin/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+      }
+    } catch {
+      // Ignore error
+    }
+    setAdminToken(null);
+    setAdminAuth((prev) => ({ ...prev, authenticated: false }));
+    showToast('Signed out of Admin Dashboard.', 'info');
+  }, [adminToken, showToast]);
+
+  const fetchCaptains = useCallback(async (): Promise<CaptainProfile[]> => {
+    if (!adminToken) return [];
+    try {
+      const res = await fetch('/api/admin/captains', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data.captains) ? data.captains : [];
+    } catch {
+      return [];
+    }
+  }, [adminToken]);
+
+  const addAdminCaptain = useCallback(
+    async (input: CaptainRegistrationInput) => {
+      if (!adminToken) return { ok: false, error: 'Admin sign-in required.' };
+      try {
+        const res = await fetch('/api/admin/captains', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify(input),
+        });
+        const data = await res.json();
+        if (!res.ok) return { ok: false, error: data?.error ?? 'Could not add Captain.' };
+        showToast(`Captain ${data.captain.fullName} added.`, 'success');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error adding Captain.' };
+      }
+    },
+    [adminToken, showToast]
+  );
+
+  const updateAdminCaptain = useCallback(
+    async (
+      id: string,
+      patch: Partial<{
+        fullName: string;
+        assignedLaneId: string;
+        shift: CaptainShift;
+        address: string;
+        upiOperator: TelecomOperator;
+        isActive: boolean;
+        availabilityStatus: CaptainAvailability;
+      }>
+    ) => {
+      if (!adminToken) return { ok: false, error: 'Admin sign-in required.' };
+      try {
+        const res = await fetch(`/api/admin/captains/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify(patch),
+        });
+        const data = await res.json();
+        if (!res.ok) return { ok: false, error: data?.error ?? 'Update failed.' };
+        showToast('Captain record updated.', 'success');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error updating Captain.' };
+      }
+    },
+    [adminToken, showToast]
+  );
+
+  const fetchAdminBookings = useCallback(async (): Promise<BookingSummary[]> => {
+    if (!adminToken) return [];
+    try {
+      const res = await fetch('/api/admin/bookings', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data.bookings) ? data.bookings : [];
+    } catch {
+      return [];
+    }
+  }, [adminToken]);
+
+  const fetchAdminAuditLogs = useCallback(async (): Promise<AuditLogEntry[]> => {
+    if (!adminToken) return [];
+    try {
+      const res = await fetch('/api/admin/audit-logs', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data.logs) ? data.logs : [];
+    } catch {
+      return [];
+    }
+  }, [adminToken]);
+
+  const fetchParkingRecords = useCallback(async (): Promise<{
+    retentionDays: number;
+    records: ParkingRecord[];
+  }> => {
+    const token = adminToken ?? captainToken;
+    if (!token) return { retentionDays: 7, records: [] };
+    try {
+      const res = await fetch('/api/parking-records?limit=100', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return { retentionDays: 7, records: [] };
+      const data = await res.json();
+      return {
+        retentionDays: typeof data.retentionDays === 'number' ? data.retentionDays : 7,
+        records: Array.isArray(data.records) ? data.records : [],
+      };
+    } catch {
+      return { retentionDays: 7, records: [] };
+    }
+  }, [adminToken, captainToken]);
+
   const setParityOverride = useCallback(
     async (override: ParityOverride) => {
+      if (!adminToken) {
+        showToast('Sign in to Admin to change global Odd/Even rules.', 'error');
+        return false;
+      }
       try {
         const res = await fetch('/api/admin/parity', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
           body: JSON.stringify({ override }),
         });
         const data = await res.json();
@@ -419,46 +1151,22 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [showToast]
-  );
-
-  const claimReward = useCallback(
-    async (phone: string, operator: string) => {
-      if (!captainToken) {
-        showToast('Sign in as a Lane Captain to claim rewards.', 'error');
-        return false;
-      }
-      try {
-        const res = await fetch('/api/admin/claim', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${captainToken}`,
-          },
-          body: JSON.stringify({ phone, operator }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          showToast(data?.error ?? 'Could not save reward claim.', 'error');
-          return false;
-        }
-        setState(data.state);
-        showToast(`₹${data.claim.amount} recharge queued for ${data.claim.operator}.`, 'success');
-        return true;
-      } catch {
-        showToast('Network error saving reward claim.', 'error');
-        return false;
-      }
-    },
-    [captainToken, showToast]
+    [adminToken, showToast]
   );
 
   const resetDemo = useCallback(async () => {
+    if (!adminToken) {
+      showToast('Sign in to Admin to reset demo lanes.', 'error');
+      return false;
+    }
     try {
-      const res = await fetch('/api/admin/reset', { method: 'POST' });
+      const res = await fetch('/api/admin/reset', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
       const data = await res.json();
       if (!res.ok) {
-        showToast('Failed to reset demo.', 'error');
+        showToast(data?.error ?? 'Failed to reset demo.', 'error');
         return false;
       }
       setState(data.state);
@@ -470,7 +1178,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
       showToast('Network error resetting demo.', 'error');
       return false;
     }
-  }, [showToast]);
+  }, [adminToken, showToast]);
 
   const sendWhatsAppMock = useCallback(async (payload: WhatsAppRequest) => {
     try {
@@ -492,20 +1200,46 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     loading,
     error,
     myCheckIn,
+    myBookings,
     captain,
+    adminAuth,
     toast,
     clearToast,
     sendCaptainOtp,
     verifyCaptainOtp,
+    checkCaptainMobile,
+    verifyCaptainFirebaseToken,
     registerCaptain,
     logoutCaptain,
-    fetchCaptains,
-    fetchParkingRecords,
+    setCaptainAvailability,
+    fetchCaptainBookings,
+    verifyCaptainQr,
+    approveCaptainQr,
+    startCaptainParking,
+    rejectCaptainQr,
     reportStatus,
+    claimReward,
     checkIn,
     checkOut,
+    checkBookingAvailability,
+    createBooking,
+    markBookingArrived,
+    cancelBooking,
+    completeBooking,
+    payBookingPenalty,
+    refreshAdminAuth,
+    setupAdmin,
+    loginAdmin,
+    logoutAdmin,
+    fetchCaptains,
+    addAdminCaptain,
+    updateAdminCaptain,
+    fetchAdminBookings,
+    waiveAdminPenalty,
+    simulateAdminBookingExpiry,
+    fetchAdminAuditLogs,
+    fetchParkingRecords,
     setParityOverride,
-    claimReward,
     resetDemo,
     sendWhatsAppMock,
   };
@@ -515,8 +1249,6 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
 
 export function useGullyPass(): GullyPassContextValue {
   const ctx = useContext(GullyPassContext);
-  if (!ctx) {
-    throw new Error('useGullyPass must be used within GullyPassProvider');
-  }
+  if (!ctx) throw new Error('useGullyPass must be used within GullyPassProvider');
   return ctx;
 }

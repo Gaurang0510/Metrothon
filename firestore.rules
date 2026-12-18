@@ -1,0 +1,13 @@
+rules_version = '2';
+
+// GullyPass / ParkSetu Nagpur uses Firebase Authentication (Phone OTP) for
+// Captain sign-in verification. All parking, booking, penalty, Captain, and
+// audit records live in the Express + SQLite backend behind server-side RBAC,
+// so direct client access to Firestore is denied by default.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

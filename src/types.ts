@@ -154,6 +154,7 @@ export const PARKING_RETENTION_MS = PARKING_RETENTION_DAYS * 24 * 60 * 60 * 1000
 
 export type CaptainShift = 'Morning (7am-2pm)' | 'Evening (2pm-9pm)' | 'Full Day (8am-8pm)';
 export type TelecomOperator = 'Jio' | 'Airtel' | 'Vi' | 'BSNL';
+export type CaptainAvailability = 'ON_DUTY' | 'ON_BREAK' | 'OFF_DUTY';
 
 export interface CaptainProfile {
   id: string;
@@ -169,6 +170,10 @@ export interface CaptainProfile {
   address: string;
   emergencyContact: string;
   upiOperator: TelecomOperator;
+  isActive: boolean;
+  availabilityStatus: CaptainAvailability;
+  approvalsCount?: number;
+  rejectionsCount?: number;
   createdAt: number;
   lastLoginAt: number | null;
 }
@@ -197,3 +202,71 @@ export interface ParkingRecord {
   note: string | null;
   createdAt: number;
 }
+
+export type BookingStatus =
+  | 'CONFIRMED'
+  | 'AWAITING_VERIFICATION'
+  | 'APPROVED'
+  | 'ACTIVE'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'REJECTED';
+
+export type PaymentStatus = 'PAID' | 'PENDING';
+export type PenaltyStatus = 'NONE' | 'UNPAID' | 'PAID' | 'WAIVED';
+
+export interface BookingSummary {
+  id: string;
+  laneId: string;
+  laneName: string;
+  area: AreaId;
+  vehicleType: VehicleType;
+  vehicleReg: string;
+  driverName: string;
+  driverMobileMasked: string;
+  startTime: number;
+  endTime: number;
+  durationMinutes: number;
+  amountInr: number;
+  paymentStatus: PaymentStatus;
+  qrTokenPreview: string;
+  status: BookingStatus;
+  verifiedByCaptainId: string | null;
+  verifiedByCaptainName: string | null;
+  verifiedAt: number | null;
+  rejectionReason: string | null;
+  penaltyInr: number;
+  penaltyReason: string | null;
+  penaltyStatus: PenaltyStatus;
+  overdueMinutes: number;
+  penaltyAppliedAt: number | null;
+  penaltyPaidAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DriverLocalBooking extends BookingSummary {
+  qrToken: string; // Stored client-side only for the booking owner's QR display/download
+}
+
+export type AuditActorRole = 'DRIVER' | 'CAPTAIN' | 'ADMIN' | 'SYSTEM';
+
+export interface AuditLogEntry {
+  id: string;
+  actorRole: AuditActorRole;
+  actorId: string | null;
+  actorName: string | null;
+  action: string;
+  targetType: 'BOOKING' | 'CAPTAIN' | 'LANE' | 'SYSTEM';
+  targetId: string | null;
+  details: string;
+  createdAt: number;
+}
+
+export interface AdminAuthStatus {
+  configured: boolean;
+  envManaged: boolean;
+  authenticated: boolean;
+}
+

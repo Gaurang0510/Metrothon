@@ -312,6 +312,86 @@
   ],
   "events": [
     {
+      "id": "evt-1797623916552-ls99t",
+      "category": "CHECKOUT",
+      "title": "QR expired (BKG-1EACEE97) · ₹50 penalty",
+      "detail": "MH-31-PN-1002 overdue by 25m",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623916552
+    },
+    {
+      "id": "evt-1797623916547-xtmgp",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-1EACEE97 confirmed at Variety Square Side Lane 2",
+      "detail": "MH-31-PN-1002 (4W) · 60m · ₹30",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623916547
+    },
+    {
+      "id": "evt-1797623916542-d5rcn",
+      "category": "CHECKOUT",
+      "title": "Penalty ₹20 paid (BKG-084E5E2A)",
+      "detail": "MH-31-PN-1001 cleared overdue fee",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623916542
+    },
+    {
+      "id": "evt-1797623916398-r81fo",
+      "category": "CHECKOUT",
+      "title": "QR expired (BKG-084E5E2A) · ₹20 penalty",
+      "detail": "MH-31-PN-1001 overdue by 18m",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623916398
+    },
+    {
+      "id": "evt-1797623916390-58krn",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-084E5E2A confirmed at Variety Square Side Lane 2",
+      "detail": "MH-31-PN-1001 (2W) · 60m · ₹10",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623916390
+    },
+    {
+      "id": "evt-1797623177394-r3h12",
+      "category": "CHECKIN",
+      "title": "QR Approved by Rajesh Deshmukh",
+      "detail": "MH-31-SM-9999 · Variety Square Side Lane 2 (BKG-B4385CEE)",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623177394
+    },
+    {
+      "id": "evt-1797623177120-8z22y",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-B4385CEE confirmed at Variety Square Side Lane 2",
+      "detail": "MH-31-SM-9999 (2W) · 60m · ₹10",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623177120
+    },
+    {
+      "id": "evt-1797623161469-0kyyt",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-DA7966DC confirmed at Variety Square Side Lane 2",
+      "detail": "MH-31-SM-9999 (2W) · 60m · ₹10",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623161469
+    },
+    {
+      "id": "evt-1797623124808-2o1pm",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-D95961CD confirmed at Variety Square Side Lane 2",
+      "detail": "MH31SM9999 (2W) · 60m · ₹10",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623124808
+    },
+    {
+      "id": "evt-1797623124801-lmori",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-91604B74 confirmed at Variety Square Side Lane 2",
+      "detail": "MH-31-SM-9999 (2W) · 60m · ₹10",
+      "laneId": "variety-square-2",
+      "timestamp": 1797623124801
+    },
+    {
       "id": "evt-1797621828240-ct6xi",
       "category": "RESET",
       "title": "Demo state reset to Nagpur baseline",

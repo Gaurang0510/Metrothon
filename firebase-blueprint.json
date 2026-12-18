@@ -1,0 +1,18 @@
+{
+  "entities": {
+    "HealthCheck": {
+      "title": "HealthCheck",
+      "description": "Reserved placeholder; operational parking, booking, QR penalty, and Captain records are managed exclusively by the Express + SQLite backend with server-side RBAC. Firebase is provisioned for Phone Auth (OTP) verification.",
+      "type": "object",
+      "properties": {
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of last check"
+        }
+      },
+      "required": ["updatedAt"]
+    }
+  },
+  "firestore": {}
+}
