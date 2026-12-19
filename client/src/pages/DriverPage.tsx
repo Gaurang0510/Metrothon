@@ -13,9 +13,11 @@ import {
   LogOut,
   Map as MapIcon,
   MapPin,
+  Navigation,
   ParkingSquare,
   RotateCcw,
   Search,
+  Settings2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -26,6 +28,7 @@ import { AREA_CENTERS } from '../../../shared/types';
 import { haversineDistanceMeters, recommendBestLane } from '../../../shared/occupancy';
 import { useGullyPass } from '../context/GullyPassContext';
 import { useOnboarding } from '../context/OnboardingContext';
+import { usePermissions } from '../context/PermissionsContext';
 import { useI18n } from '../i18n';
 import { NagpurMap } from '../components/NagpurMap';
 import { ReserveSlotModal } from '../components/ReserveSlotModal';
@@ -79,6 +82,17 @@ function formatDistance(meters: number): string {
 export function DriverPage({ compact = false }: { compact?: boolean }) {
   const { state, myCheckIn, checkIn, checkOut } = useGullyPass();
   const { maybeAutoOpen, openTour } = useOnboarding();
+  const {
+    userCoords,
+    locating,
+    locationPermission,
+    watchingLocation,
+    locationError,
+    requestLocation,
+    startWatchingLocation,
+    stopWatchingLocation,
+    openPermissionsDrawer,
+  } = usePermissions();
   const { t } = useI18n();
 
   const [selectedArea, setSelectedArea] = useState<'ALL' | AreaId>('ALL');
@@ -90,14 +104,33 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [openOnly, setOpenOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('RECOMMENDED');
   const [mobileView, setMobileView] = useState<'LIST' | 'MAP'>('MAP');
-  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
-  const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
-  const [locating, setLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
+  const userLocation = useMemo<[number, number] | null>(
+    () => (userCoords ? [userCoords.lat, userCoords.lng] : null),
+    [userCoords]
+  );
 
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null);
   const [focusLaneId, setFocusLaneId] = useState<string | null>(null);
+  const [autoFocusedCoords, setAutoFocusedCoords] = useState(false);
+
+  // When GPS arrives (e.g. from the permission prompt), auto-sort & focus the nearest legal lane
+  useEffect(() => {
+    if (!userCoords || !state || autoFocusedCoords) return;
+    setAutoFocusedCoords(true);
+    setSortBy('NEAREST');
+    const nearest = recommendBestLane(state.lanes, vehicleType, 'ALL', userCoords.lat, userCoords.lng);
+    if (nearest) {
+      const distM = haversineDistanceMeters(userCoords.lat, userCoords.lng, nearest.center[0], nearest.center[1]);
+      setSelectedLaneId(nearest.id);
+      setFocusLaneId(nearest.id);
+      setLocationNotice(
+        `Nearest legal ${vehicleType} lane: ${nearest.name} (${formatDistance(distM)} · ±${userCoords.accuracy}m GPS)`
+      );
+    }
+  }, [userCoords, state, autoFocusedCoords, vehicleType]);
   const [detailLane, setDetailLane] = useState<ComputedLane | null>(null);
   const [reserveTarget, setReserveTarget] = useState<{
     lane: ComputedLane;
@@ -205,26 +238,27 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     setSortBy('RECOMMENDED');
   };
 
-  const handleRequestLocation = () => {
-    if (!navigator.geolocation) {
-      setLocationNotice('Location is unavailable in this browser. Search manually instead.');
+  const handleFindNearest = async () => {
+    setLocationNotice(null);
+    const coords = await requestLocation({ highAccuracy: true });
+    if (!coords) {
       return;
     }
-    setLocating(true);
-    setLocationNotice(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setUserLocation([pos.coords.latitude, pos.coords.longitude]);
-        setSortBy('NEAREST');
-        setLocating(false);
-        setLocationNotice('Sorted by distance from your current location.');
-      },
-      () => {
-        setLocating(false);
-        setLocationNotice('Location permission skipped. You can search any Nagpur area manually.');
-      },
-      { enableHighAccuracy: false, timeout: 7000 }
-    );
+    setSortBy('NEAREST');
+    setSelectedArea('ALL');
+    if (state) {
+      const nearest = recommendBestLane(state.lanes, vehicleType, 'ALL', coords.lat, coords.lng);
+      if (nearest) {
+        const distM = haversineDistanceMeters(coords.lat, coords.lng, nearest.center[0], nearest.center[1]);
+        setSelectedLaneId(nearest.id);
+        setFocusLaneId(nearest.id);
+        setLocationNotice(
+          `Nearest legal ${vehicleType} lane: ${nearest.name} (${formatDistance(distM)} · ±${coords.accuracy}m GPS)`
+        );
+        return;
+      }
+    }
+    setLocationNotice(`Sorted by distance from your location (±${coords.accuracy}m GPS).`);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -281,82 +315,127 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           : 'max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-5'
       }
     >
-      {/* Live Nagpur Bento Pulse Strip (Aceternity-style asymmetric glass bento) */}
+      {/* Mobile Ultra-Compact Live Status Strip (keeps Map & Best Match above the fold!) */}
       {!compact && (
-        <BentoGrid>
-          <BentoCard
-            span="sm"
-            accent="emerald"
-            eyebrow="Live Availability"
-            title={`${openLaneCount} legal lanes open`}
-            description={`Updated in real time via Captain reports & driver check-ins`}
-            icon={<ParkingSquare className="w-4 h-4" aria-hidden="true" />}
-            header={
-              <div className="flex items-baseline gap-2">
-                <span className="font-headline text-4xl font-extrabold text-[var(--pe-ink)] tabular-nums">
-                  {totalLegalFree}
-                </span>
-                <span className="text-label-md text-[#10b981] font-semibold">
-                  {vehicleType} spots free
-                </span>
-              </div>
-            }
-          />
-          <BentoCard
-            span="sm"
-            accent={recommended ? 'neutral' : 'amber'}
-            eyebrow={recommended ? 'Top Recommended' : 'Rule Notice'}
-            title={recommended ? recommended.name : 'No open legal lanes'}
-            description={
-              recommended
-                ? `${recommended.area} · ${recommended.walkMinutes} min walk · ${recommended.confidence}% confidence`
-                : 'Switch area or vehicle type to check nearby pockets'
-            }
-            icon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
-            header={
-              recommended ? (
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-2xl font-bold text-[#10b981] tabular-nums">
-                    {vehicleType === '2W' ? recommended.free2W : recommended.free4W}
+        <div className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-card text-[12px] font-semibold text-[var(--pe-ink)] shrink-0">
+            <span className="w-2 h-2 rounded-full bg-[#10b981]" aria-hidden="true" />
+            <strong className="font-mono text-[#10b981] tabular-nums">{totalLegalFree}</strong>
+            <span>{vehicleType} free</span>
+          </span>
+          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-card text-[12px] font-semibold text-[var(--pe-ink)] shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
+            <span>{state.effectiveParity} Day</span>
+          </span>
+          <span className="inline-flex items-center px-3 py-1.5 rounded-full glass-card font-mono text-[12px] font-semibold text-[var(--pe-ink)] shrink-0">
+            {tariffShort}
+          </span>
+          <button
+            type="button"
+            onClick={handleFindNearest}
+            disabled={locating}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#10b981] text-[#062118] text-[12px] font-bold shrink-0 disabled:opacity-60"
+          >
+            <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{locating ? 'Finding...' : 'Nearest'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={openPermissionsDrawer}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-pill text-[12px] font-semibold text-[var(--pe-ink)] shrink-0"
+          >
+            <Settings2 className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
+            <span>Permissions</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openTour('driver')}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-pill text-[12px] font-semibold text-[var(--pe-ink)] shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
+            <span>Guide</span>
+          </button>
+        </div>
+      )}
+
+      {/* Live Nagpur Bento Pulse Strip (Desktop & Tablet) */}
+      {!compact && (
+        <div className="hidden md:block">
+          <BentoGrid>
+            <BentoCard
+              span="sm"
+              accent="emerald"
+              eyebrow="Live Availability"
+              title={`${openLaneCount} legal lanes open`}
+              description={`Updated in real time via Captain reports & driver check-ins`}
+              icon={<ParkingSquare className="w-4 h-4" aria-hidden="true" />}
+              header={
+                <div className="flex items-baseline gap-2">
+                  <span className="font-headline text-4xl font-extrabold text-[var(--pe-ink)] tabular-nums">
+                    {totalLegalFree}
                   </span>
-                  <span className="text-label-sm text-[var(--pe-ink-muted)]">free now</span>
+                  <span className="text-label-md text-[#10b981] font-semibold">
+                    {vehicleType} spots free
+                  </span>
                 </div>
-              ) : undefined
-            }
-            onClick={
-              recommended
-                ? () => {
+              }
+            />
+            <BentoCard
+              span="sm"
+              accent={recommended ? 'neutral' : 'amber'}
+              eyebrow={recommended ? 'Top Recommended' : 'Rule Notice'}
+              title={recommended ? recommended.name : 'No open legal lanes'}
+              description={
+                recommended
+                  ? `${recommended.area} · ${recommended.walkMinutes} min walk · ${recommended.confidence}% confidence`
+                  : 'Switch area or vehicle type to check nearby pockets'
+              }
+              icon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
+              header={
+                recommended ? (
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-2xl font-bold text-[#10b981] tabular-nums">
+                      {vehicleType === '2W' ? recommended.free2W : recommended.free4W}
+                    </span>
+                    <span className="text-label-sm text-[var(--pe-ink-muted)]">free now</span>
+                  </div>
+                ) : undefined
+              }
+              onClick={
+                recommended
+                  ? () => {
                     setSelectedLaneId(recommended.id);
                     setDetailLane(recommended);
                   }
-                : undefined
-            }
-          />
-          <BentoCard
-            span="sm"
-            accent="neutral"
-            eyebrow="Today's Rule & Tariff"
-            title={`${state.effectiveParity} Day Active`}
-            description={`2W ₹10/hr · 4W ₹30/hr · 5-min grace period`}
-            icon={<ShieldCheck className="w-4 h-4" aria-hidden="true" />}
-            header={
-              <div className="flex items-baseline gap-2">
-                <span className="font-mono text-2xl font-bold text-[var(--pe-ink)]">
-                  {tariffShort}
-                </span>
-                <span className="text-label-sm text-[var(--pe-ink-muted)]">
-                  {vehicleType} rate
-                </span>
-              </div>
-            }
-          />
-        </BentoGrid>
+                  : undefined
+              }
+            />
+            <BentoCard
+              span="sm"
+              accent="neutral"
+              eyebrow="Today's Rule & Tariff"
+              title={`${state.effectiveParity} Day Active`}
+              description={`2W ₹10/hr · 4W ₹30/hr · 5-min grace period`}
+              icon={<ShieldCheck className="w-4 h-4" aria-hidden="true" />}
+              header={
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-2xl font-bold text-[var(--pe-ink)]">
+                    {tariffShort}
+                  </span>
+                  <span className="text-label-sm text-[var(--pe-ink-muted)]">
+                    {vehicleType} rate
+                  </span>
+                </div>
+              }
+            />
+          </BentoGrid>
+        </div>
       )}
 
       {/* Frosted Discovery Control Panel */}
       {!compact && (
-        <section className="glass-card rounded-[26px] p-4 sm:p-6 flex flex-col gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        <section className="glass-card rounded-[24px] sm:rounded-[26px] p-3.5 sm:p-6 flex flex-col gap-3 sm:gap-4">
+          <div className="hidden md:flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h1 className="text-headline-lg text-[var(--pe-ink)]">
                 Find legal parking in Nagpur
@@ -387,6 +466,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               </button>
             </div>
           </div>
+
+          <h1 className="sr-only md:hidden">Find legal parking in Nagpur</h1>
 
           {/* Search + Location + Vehicle Pill Toggle */}
           <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
@@ -467,59 +548,155 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               )}
             </form>
 
-            <button
-              type="button"
-              onClick={handleRequestLocation}
-              disabled={locating}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full glass-pill text-label-md text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-50 whitespace-nowrap transition-colors"
-            >
-              <LocateFixed className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
-              <span>{locating ? 'Locating...' : 'Use My Location'}</span>
-            </button>
-
-            <div
-              className="inline-flex items-center p-1 rounded-full glass-inset shrink-0"
-              role="group"
-              aria-label="Vehicle type"
-            >
+            <div className="flex items-center gap-2 md:contents">
               <button
                 type="button"
-                onClick={() => setVehicleType('2W')}
-                aria-pressed={vehicleType === '2W'}
-                className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-label-md whitespace-nowrap transition-all ${
-                  vehicleType === '2W'
-                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
-                    : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
-                }`}
+                onClick={handleFindNearest}
+                disabled={locating}
+                aria-label="Find nearest legal parking using my location"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-50 whitespace-nowrap transition-colors shrink-0"
               >
-                <Bike className="w-4 h-4" aria-hidden="true" />
-                <span>2W · ₹10/h</span>
+                <LocateFixed className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">{locating ? 'Locating...' : 'Find Nearest'}</span>
               </button>
+
+              {locationPermission === 'granted' && (
+                <button
+                  type="button"
+                  onClick={watchingLocation ? stopWatchingLocation : startWatchingLocation}
+                  aria-pressed={watchingLocation}
+                  title={watchingLocation ? 'Stop live GPS tracking' : 'Enable live GPS tracking'}
+                  className={`hidden md:inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-full text-label-sm font-semibold border whitespace-nowrap transition-all shrink-0 ${watchingLocation
+                    ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                    : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
+                    }`}
+                >
+                  <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{watchingLocation ? 'Live GPS' : 'Track Me'}</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => setVehicleType('4W')}
-                aria-pressed={vehicleType === '4W'}
-                className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-label-md whitespace-nowrap transition-all ${
-                  vehicleType === '4W'
+                onClick={openPermissionsDrawer}
+                aria-label="Manage device permissions"
+                title="Manage Location, Camera, and Alert permissions"
+                className="hidden md:inline-flex items-center justify-center w-[42px] h-[42px] rounded-full glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors shrink-0"
+              >
+                <Settings2 className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+              </button>
+
+              <div
+                className="inline-flex items-center p-1 rounded-full glass-inset flex-1 md:flex-initial shrink-0"
+                role="group"
+                aria-label="Vehicle type"
+              >
+                <button
+                  type="button"
+                  onClick={() => setVehicleType('2W')}
+                  aria-pressed={vehicleType === '2W'}
+                  className={`flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 sm:px-4 rounded-full text-label-sm sm:text-label-md whitespace-nowrap transition-all ${vehicleType === '2W'
                     ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
                     : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
-                }`}
+                    }`}
+                >
+                  <Bike className="w-4 h-4" aria-hidden="true" />
+                  <span>2W</span>
+                  <span className="hidden sm:inline">· ₹10/h</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVehicleType('4W')}
+                  aria-pressed={vehicleType === '4W'}
+                  className={`flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 sm:px-4 rounded-full text-label-sm sm:text-label-md whitespace-nowrap transition-all ${vehicleType === '4W'
+                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
+                    : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
+                    }`}
+                >
+                  <Car className="w-4 h-4" aria-hidden="true" />
+                  <span>4W</span>
+                  <span className="hidden sm:inline">· ₹30/h</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setFilterDrawerOpen(true)}
+                className="md:hidden inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] shrink-0"
               >
-                <Car className="w-4 h-4" aria-hidden="true" />
-                <span>4W · ₹30/h</span>
+                <SlidersHorizontal className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                <span>Filter</span>
+                {activeFilters.length > 0 && (
+                  <span className="min-w-[18px] h-[18px] rounded-full bg-[#10b981] text-[#062118] text-[10px] font-bold flex items-center justify-center px-1 tabular-nums">
+                    {activeFilters.length}
+                  </span>
+                )}
               </button>
             </div>
           </div>
 
-          {locationNotice && (
-            <p className="text-[12px] text-[#10b981] flex items-center gap-1.5 px-1">
-              <LocateFixed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{locationNotice}</span>
-            </p>
+          {(locationNotice || locationError) && (
+            <div className="flex flex-col gap-2 text-[12px] px-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p
+                  className={`flex items-center gap-1.5 ${locationError && !userCoords ? 'text-[var(--pe-err-ink)]' : 'text-[#10b981]'
+                    }`}
+                >
+                  <LocateFixed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{locationNotice ?? locationError}</span>
+                </p>
+                <div className="flex items-center gap-2">
+                  {locationError && !userCoords && (
+                    <button
+                      type="button"
+                      onClick={handleFindNearest}
+                      className="font-semibold underline text-[var(--pe-ink)]"
+                    >
+                      Try again
+                    </button>
+                  )}
+                  {locationPermission === 'denied' && (
+                    <button
+                      type="button"
+                      onClick={openPermissionsDrawer}
+                      className="font-semibold underline text-[var(--pe-ink)]"
+                    >
+                      Fix permission
+                    </button>
+                  )}
+                </div>
+              </div>
+              {locationError && !userCoords && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[var(--pe-ink-muted)] text-[11px]">Quick hub:</span>
+                  {(['Sitabuldi', 'Dharampeth', 'Sadar'] as const).map((area) => (
+                    <button
+                      key={area}
+                      type="button"
+                      onClick={() => {
+                        setSelectedArea(area);
+                        setLocationNotice(`Showing nearest legal ${vehicleType} lanes around ${area}.`);
+                        if (state) {
+                          const c = AREA_CENTERS[area].center;
+                          const best = recommendBestLane(state.lanes, vehicleType, area, c[0], c[1]);
+                          if (best) {
+                            setSelectedLaneId(best.id);
+                            setFocusLaneId(best.id);
+                          }
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-full glass-pill text-[11px] font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
+                    >
+                      {area}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
-          {/* Filters Row */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[var(--pe-border)]">
+          {/* Filters Row (Desktop inline; mobile uses clean bottom Filter Drawer) */}
+          <div className="hidden md:flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[var(--pe-border)]">
             <div className="flex flex-wrap items-center gap-2">
               <div
                 className="flex flex-wrap items-center p-1 rounded-full glass-inset"
@@ -533,11 +710,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       key={area}
                       type="button"
                       onClick={() => setSelectedArea(area)}
-                      className={`px-3 py-1 rounded-full text-label-sm font-semibold whitespace-nowrap transition-all ${
-                        active
-                          ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-xs'
-                          : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
-                      }`}
+                      className={`px-3 py-1 rounded-full text-label-sm font-semibold whitespace-nowrap transition-all ${active
+                        ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-xs'
+                        : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
+                        }`}
                     >
                       {area === 'ALL' ? 'All Areas' : area}
                     </button>
@@ -545,29 +721,15 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setFiltersExpanded((f) => !f)}
-                className="sm:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)]"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-                <span>Filters</span>
-              </button>
-
-              <div
-                className={`${
-                  filtersExpanded ? 'flex' : 'hidden sm:flex'
-                } flex-wrap items-center gap-2`}
-              >
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   aria-pressed={legalOnly}
                   onClick={() => setLegalOnly((v) => !v)}
-                  className={`px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${
-                    legalOnly
-                      ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
-                      : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
-                  }`}
+                  className={`px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${legalOnly
+                    ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                    : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
+                    }`}
                 >
                   Legal Today
                 </button>
@@ -575,11 +737,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   type="button"
                   aria-pressed={openOnly}
                   onClick={() => setOpenOnly((v) => !v)}
-                  className={`px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${
-                    openOnly
-                      ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
-                      : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
-                  }`}
+                  className={`px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${openOnly
+                    ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                    : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
+                    }`}
                 >
                   Open Only
                 </button>
@@ -639,11 +800,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 key={area}
                 type="button"
                 onClick={() => setSelectedArea(area)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                  selectedArea === area
-                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)]'
-                    : 'text-[var(--pe-ink-muted)]'
-                }`}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${selectedArea === area
+                  ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)]'
+                  : 'text-[var(--pe-ink-muted)]'
+                  }`}
               >
                 {area === 'ALL' ? 'All' : area}
               </button>
@@ -655,11 +815,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 key={vt}
                 type="button"
                 onClick={() => setVehicleType(vt)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                  vehicleType === vt
-                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)]'
-                    : 'text-[var(--pe-ink-muted)]'
-                }`}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${vehicleType === vt
+                  ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)]'
+                  : 'text-[var(--pe-ink-muted)]'
+                  }`}
               >
                 {vt}
               </button>
@@ -686,18 +845,102 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <span className="font-mono text-2xl font-bold text-[#10b981] tabular-nums">
               {formatCountdown(remainingMs)}
             </span>
+            {(() => {
+              const activeLane = state.lanes.find((l) => l.id === myCheckIn.laneId);
+              const walkUrl = activeLane
+                ? `https://www.google.com/maps/dir/?api=1&destination=${activeLane.center[0]},${activeLane.center[1]}&travelmode=walking`
+                : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(myCheckIn.laneName + ', Nagpur')}&travelmode=walking`;
+              return (
+                <>
+                  <a
+                    href={walkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-label-sm glass-cta"
+                  >
+                    <Footprints className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Find Vehicle</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSelectLane(myCheckIn.laneId, true);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    aria-label="Show parked lane on map"
+                    title="Show on map"
+                    className="w-10 h-10 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
+                  >
+                    <MapIcon className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                  </button>
+                </>
+              );
+            })()}
             <button
               type="button"
               onClick={() => setConfirmCheckOutOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
               <span>{t('driver.checkOut')}</span>
             </button>
+          </div>
+        </section>
+      )}
+
+      {/* Mobile 1-Tap Best Match Quick Card (zero-scroll booking on phones!) */}
+      {!compact && recommended && (
+        <section
+          aria-label="Best nearby parking"
+          className="lg:hidden glass-card rounded-[22px] p-3.5 flex flex-col gap-2.5 !border-[#10b981]/40"
+        >
+          <div className="flex items-start justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={() => setDetailLane(recommended)}
+              className="min-w-0 flex-1 text-left"
+            >
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#10b981]">
+                <Sparkles className="w-3 h-3" aria-hidden="true" />
+                Best {vehicleType} Match · Tap for details
+              </span>
+              <h2 className="text-title-md text-[var(--pe-ink)] truncate mt-0.5">
+                {recommended.name}
+              </h2>
+              <p className="text-[12px] text-[var(--pe-ink-muted)] truncate tabular-nums">
+                {recommended.area} · {recommended.walkMinutes}m walk · {recommended.confidence}% conf
+              </p>
+            </button>
+            <div className="text-right shrink-0">
+              <p className="font-mono text-2xl font-bold text-[#10b981] tabular-nums leading-none">
+                {vehicleType === '2W' ? recommended.free2W : recommended.free4W}
+              </p>
+              <p className="text-[10px] text-[var(--pe-ink-muted)] mt-0.5">free</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => handleOpenReserve(recommended, vehicleType)}
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 text-label-sm glass-cta"
+            >
+              <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Reserve · {tariffShort}</span>
+            </button>
+            <a
+              href={recommended.googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)]"
+            >
+              <ExternalLink className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
+              <span>Directions</span>
+            </a>
           </div>
         </section>
       )}
@@ -712,11 +955,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           <button
             type="button"
             onClick={() => setMobileView('MAP')}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-label-md transition-all ${
-              mobileView === 'MAP'
-                ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
-                : 'text-[var(--pe-ink-muted)]'
-            }`}
+            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-label-md transition-all ${mobileView === 'MAP'
+              ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
+              : 'text-[var(--pe-ink-muted)]'
+              }`}
           >
             <MapIcon className="w-4 h-4" aria-hidden="true" />
             <span>Map View</span>
@@ -724,11 +966,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           <button
             type="button"
             onClick={() => setMobileView('LIST')}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-label-md transition-all ${
-              mobileView === 'LIST'
-                ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
-                : 'text-[var(--pe-ink-muted)]'
-            }`}
+            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-label-md transition-all ${mobileView === 'LIST'
+              ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
+              : 'text-[var(--pe-ink-muted)]'
+              }`}
           >
             <List className="w-4 h-4" aria-hidden="true" />
             <span>List ({filteredLanes.length})</span>
@@ -744,13 +985,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       >
         {/* Signature Glassmorphic Lane Cards */}
         <div
-          className={`${
-            compact
-              ? 'flex flex-col gap-2.5'
-              : `lg:col-span-5 flex flex-col gap-4 lg:max-h-[650px] lg:overflow-y-auto lg:pr-1 pb-2 ${
-                  mobileView === 'LIST' ? 'flex' : 'hidden lg:flex'
-                }`
-          }`}
+          className={`${compact
+            ? 'flex flex-col gap-2.5'
+            : `lg:col-span-5 flex flex-col gap-4 lg:max-h-[650px] lg:overflow-y-auto lg:pr-1 pb-2 ${mobileView === 'LIST' ? 'flex' : 'hidden lg:flex'
+            }`
+            }`}
         >
           {filteredLanes.length === 0 ? (
             <div className="glass-card rounded-[24px]">
@@ -788,13 +1027,12 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 <article
                   key={lane.id}
                   onClick={() => handleSelectLane(lane.id, false)}
-                  className={`glass-card rounded-[24px] p-5 transition-all cursor-pointer flex flex-col gap-3.5 ${
-                    isSelected
-                      ? '!border-[#10b981]/60 ring-2 ring-[#10b981]/25'
-                      : isBest
-                        ? '!border-[#10b981]/35'
-                        : 'hover:!border-[var(--pe-border-strong)]'
-                  }`}
+                  className={`glass-card rounded-[24px] p-5 transition-all cursor-pointer flex flex-col gap-3.5 ${isSelected
+                    ? '!border-[#10b981]/60 ring-2 ring-[#10b981]/25'
+                    : isBest
+                      ? '!border-[#10b981]/35'
+                      : 'hover:!border-[var(--pe-border-strong)]'
+                    }`}
                 >
                   {/* Title + Rule Pill (mirrors vehicle title + plate badge in reference) */}
                   <div className="flex items-start justify-between gap-3">
@@ -940,9 +1178,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           className={
             compact
               ? 'w-full'
-              : `lg:col-span-7 w-full lg:sticky lg:top-20 ${
-                  mobileView === 'MAP' ? 'block' : 'hidden lg:block'
-                }`
+              : `lg:col-span-7 w-full lg:sticky lg:top-20 ${mobileView === 'MAP' ? 'block' : 'hidden lg:block'
+              }`
           }
         >
           <NagpurMap
@@ -952,10 +1189,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             focusLaneId={focusLaneId}
             selectedLaneId={selectedLaneId}
             userLocation={userLocation}
-            onRequestLocation={handleRequestLocation}
+            onRequestLocation={handleFindNearest}
             locatingUser={locating}
             onSelectLane={(id) => setSelectedLaneId(id)}
-            heightClass={compact ? 'h-[300px]' : 'h-[500px] lg:h-[630px]'}
+            heightClass={compact ? 'h-[300px]' : 'h-[54vh] min-h-[360px] max-h-[500px] lg:max-h-none lg:h-[630px]'}
             onCheckIn={handleMapCheckIn}
             onReserveLane={handleOpenReserve}
             compact={compact}
@@ -970,7 +1207,15 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       </div>
 
       {/* Reservations & QR Passes */}
-      {!compact && <DriverBookingsSection nowMs={nowMs} />}
+      {!compact && (
+        <DriverBookingsSection
+          nowMs={nowMs}
+          onShowOnMap={(laneId) => {
+            handleSelectLane(laneId, true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
 
       <ReserveSlotModal
         lane={reserveTarget?.lane ?? null}
@@ -1109,6 +1354,102 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             </div>
           );
         })()}
+      </Drawer>
+
+      {/* Mobile Filters Bottom Sheet Drawer */}
+      <Drawer
+        open={filterDrawerOpen}
+        onClose={() => setFilterDrawerOpen(false)}
+        side="bottom"
+        title="Filter & Sort Parking"
+        subtitle={`${filteredLanes.length} lanes match your selection`}
+        footer={
+          <div className="flex items-center gap-2.5 pb-safe">
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="min-h-[44px] px-4 rounded-full glass-pill text-label-md font-semibold text-[var(--pe-ink)]"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterDrawerOpen(false)}
+              className="flex-1 min-h-[44px] text-label-md glass-cta"
+            >
+              Show {filteredLanes.length} Lanes
+            </button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <span className="text-label-sm font-semibold text-[var(--pe-ink)]">Area</span>
+            <div className="grid grid-cols-2 gap-2">
+              {(['ALL', 'Sitabuldi', 'Dharampeth', 'Sadar'] as const).map((area) => {
+                const active = selectedArea === area;
+                return (
+                  <button
+                    key={area}
+                    type="button"
+                    onClick={() => setSelectedArea(area)}
+                    className={`min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${active
+                      ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] border-transparent shadow-sm'
+                      : 'glass-inset text-[var(--pe-ink)]'
+                      }`}
+                  >
+                    {area === 'ALL' ? 'All Areas' : area}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-label-sm font-semibold text-[var(--pe-ink)]">Availability Rules</span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-pressed={legalOnly}
+                onClick={() => setLegalOnly((v) => !v)}
+                className={`min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${legalOnly
+                  ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                  : 'glass-inset text-[var(--pe-ink)]'
+                  }`}
+              >
+                Legal Today
+              </button>
+              <button
+                type="button"
+                aria-pressed={openOnly}
+                onClick={() => setOpenOnly((v) => !v)}
+                className={`min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${openOnly
+                  ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                  : 'glass-inset text-[var(--pe-ink)]'
+                  }`}
+              >
+                Open Only
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="mobile-sort-select" className="text-label-sm font-semibold text-[var(--pe-ink)]">
+              Sort By
+            </label>
+            <select
+              id="mobile-sort-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="min-h-[46px] glass-input rounded-2xl px-4 text-body-md font-semibold"
+            >
+              <option value="RECOMMENDED">Recommended</option>
+              <option value="NEAREST">Nearest to Me</option>
+              <option value="MOST_FREE">Most Available</option>
+              <option value="CONFIDENCE">Highest Confidence</option>
+            </select>
+          </div>
+        </div>
       </Drawer>
 
       <ConfirmDialog
