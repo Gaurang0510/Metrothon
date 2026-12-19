@@ -120,10 +120,10 @@ function LanePopupCard({
     (checkinVehicle === '2W' ? lane.free2W > 0 : lane.free4W > 0);
 
   return (
-    <div className="p-3.5 flex flex-col gap-2.5 text-[#172b2a] bg-white">
+    <div className="p-4 flex flex-col gap-3 text-[var(--pe-ink)]">
       <div className="flex flex-col gap-0.5 pr-4">
-        <h3 className="text-title-md leading-snug text-[#172b2a]">{lane.name}</h3>
-        <p className="text-label-sm text-[#64748b]">
+        <h3 className="text-title-md leading-snug text-[var(--pe-ink)]">{lane.name}</h3>
+        <p className="text-label-sm text-[var(--pe-ink-muted)]">
           {lane.area} · {lane.walkMinutes} min walk · {rateText}
         </p>
       </div>
@@ -131,10 +131,10 @@ function LanePopupCard({
       <div className="flex flex-wrap items-center gap-1.5">
         <LaneStatusPill status={lane.status} compact />
         <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
             lane.isLegalToday
-              ? 'bg-[#e8f3ef] border-[#cde3dc] text-[#0f3f32]'
-              : 'bg-[#fef2f2] border-[#fecaca] text-[#991b1b]'
+              ? 'bg-[var(--pe-free-bg)] border-[var(--pe-free-border)] text-[var(--pe-free-ink)]'
+              : 'bg-[var(--pe-err-bg)] border-[var(--pe-err-border)] text-[var(--pe-err-ink)]'
           }`}
         >
           <ShieldCheck className="w-3 h-3" aria-hidden="true" />
@@ -142,14 +142,14 @@ function LanePopupCard({
         </span>
       </div>
 
-      <div className="border-t border-[#e5eae7] pt-2 flex flex-col gap-1 text-label-sm">
+      <div className="border-t border-[var(--pe-border)] pt-2.5 flex flex-col gap-1 text-label-sm">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[#64748b]">Available</span>
-          <span className="text-[#172b2a] tabular-nums font-semibold">{popupFreeText}</span>
+          <span className="text-[var(--pe-ink-muted)]">Available</span>
+          <span className="text-[var(--pe-ink)] tabular-nums font-semibold">{popupFreeText}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[#64748b]">Confidence</span>
-          <span className="text-[#172b2a] tabular-nums">
+          <span className="text-[var(--pe-ink-muted)]">Confidence</span>
+          <span className="text-[var(--pe-ink)] tabular-nums">
             {lane.confidence}% · {lane.minutesSinceUpdate}m ago
           </span>
         </div>
@@ -160,7 +160,7 @@ function LanePopupCard({
           <button
             type="button"
             onClick={() => onReserveLane(lane, checkinVehicle)}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#087f5b] text-white text-label-sm font-semibold hover:bg-[#06694b] transition-colors"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-label-sm glass-cta"
           >
             <CalendarPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{t('driver.reserveSlot')}</span>
@@ -171,7 +171,7 @@ function LanePopupCard({
             href={lane.googleMapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#f2f6f3] border border-[#e5eae7] text-label-sm font-medium text-[#172b2a] hover:bg-[#e9f0ec] whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] whitespace-nowrap"
           >
             <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Maps</span>
@@ -180,9 +180,9 @@ function LanePopupCard({
             type="button"
             disabled={!canCheckInHere || !onCheckIn}
             onClick={() => onCheckIn?.(lane, checkinVehicle)}
-            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#102a2a] text-white text-label-sm font-medium hover:bg-[#172b2a] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
           >
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
             <span>Check in</span>
           </button>
         </div>
@@ -254,14 +254,14 @@ export function NagpurMap({
 
   return (
     <div
-      className={`relative w-full ${heightClass} rounded-2xl overflow-hidden border border-[#e5eae7] shadow-[var(--shadow-card)] bg-[#edf2ee]`}
+      className={`relative w-full ${heightClass} rounded-[26px] overflow-hidden border border-[var(--pe-glass-border)] shadow-[var(--pe-glass-shadow)] bg-[var(--pe-canvas)]`}
     >
-      {/* Top area quick-jump strip */}
+      {/* Frosted glass area quick-jump strip */}
       <div
         className="absolute z-[400] top-3 left-14 right-3 flex items-start justify-between gap-2 pointer-events-none"
       >
         <div
-          className="pointer-events-auto flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white/95 backdrop-blur-sm border border-[#e5eae7] shadow-[var(--shadow-float)] max-w-[calc(100%-48px)]"
+          className="pointer-events-auto flex flex-wrap items-center gap-1 p-1 rounded-full glass-strong shadow-[var(--shadow-float)] max-w-[calc(100%-48px)]"
           aria-label="Quick jump to Nagpur areas"
         >
           {(Object.keys(AREA_CENTERS) as AreaId[]).map((area) => {
@@ -271,10 +271,10 @@ export function NagpurMap({
                 key={area}
                 type="button"
                 onClick={() => handleJump(area)}
-                className={`px-2.5 py-1 rounded-lg text-label-sm font-semibold whitespace-nowrap transition-colors ${
+                className={`px-3 py-1 rounded-full text-label-sm font-semibold whitespace-nowrap transition-all ${
                   isActive
-                    ? 'bg-[#087f5b] text-white'
-                    : 'text-[#172b2a] hover:bg-[#f2f6f3]'
+                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-xs'
+                    : 'text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
                 }`}
               >
                 {AREA_CENTERS[area].label}
@@ -290,7 +290,7 @@ export function NagpurMap({
             disabled={locatingUser}
             title="Center on my location"
             aria-label="Use my current location"
-            className="pointer-events-auto w-9 h-9 rounded-xl bg-white/95 backdrop-blur-sm border border-[#e5eae7] shadow-[var(--shadow-float)] flex items-center justify-center text-[#087f5b] hover:bg-[#ecfdf5] disabled:opacity-50 transition-colors shrink-0"
+            className="pointer-events-auto w-10 h-10 rounded-full glass-strong shadow-[var(--shadow-float)] flex items-center justify-center text-[#10b981] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-50 transition-colors shrink-0"
           >
             <LocateFixed className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -388,9 +388,9 @@ export function NagpurMap({
         })}
       </MapContainer>
 
-      {/* Accessible floating legend */}
+      {/* Frosted floating legend */}
       <div
-        className="absolute z-[400] bottom-3 left-3 bg-white/95 backdrop-blur-sm border border-[#e5eae7] rounded-xl px-3 py-2 shadow-[var(--shadow-float)] text-[11px] leading-tight text-[#172b2a] flex flex-col gap-1"
+        className="absolute z-[400] bottom-3 left-3 glass-strong rounded-full px-3.5 py-2 shadow-[var(--shadow-float)] text-[11px] leading-tight text-[var(--pe-ink)] flex flex-col gap-1"
         aria-label="Map status legend"
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">

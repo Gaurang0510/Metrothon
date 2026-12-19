@@ -12,14 +12,14 @@ import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 
 const STATUS_STYLE: Record<BookingStatus, string> = {
-  CONFIRMED: 'bg-[#e8f3ef] border-[#cde3dc] text-[#0f3f32]',
-  AWAITING_VERIFICATION: 'bg-[#fffbeb] border-[#fde68a] text-[#92400e]',
-  APPROVED: 'bg-[#ecfdf5] border-[#a7f3d0] text-[#065f46]',
-  ACTIVE: 'bg-[#087f5b] border-[#087f5b] text-white',
-  COMPLETED: 'bg-[#f1f5f9] border-[#cbd5e1] text-[#334155]',
-  CANCELLED: 'bg-[#f1f5f9] border-[#e2e8f0] text-[#64748b]',
-  EXPIRED: 'bg-[#fffbeb] border-[#fde68a] text-[#92400e]',
-  REJECTED: 'bg-[#fef2f2] border-[#fecaca] text-[#991b1b]',
+  CONFIRMED: 'bg-[var(--pe-legal-bg)] border-[var(--pe-legal-border)] text-[var(--pe-legal-ink)]',
+  AWAITING_VERIFICATION: 'bg-[var(--pe-warn-bg)] border-[var(--pe-warn-border)] text-[var(--pe-warn-ink)]',
+  APPROVED: 'bg-[var(--pe-free-bg)] border-[var(--pe-free-border)] text-[var(--pe-free-ink)]',
+  ACTIVE: 'bg-[#10b981] border-[#10b981] text-[#062118]',
+  COMPLETED: 'bg-[var(--pe-surface-subtle)] border-[var(--pe-border)] text-[var(--pe-ink-soft)]',
+  CANCELLED: 'bg-[var(--pe-surface-muted)] border-[var(--pe-border)] text-[var(--pe-ink-muted)]',
+  EXPIRED: 'bg-[var(--pe-warn-bg)] border-[var(--pe-warn-border)] text-[var(--pe-warn-ink)]',
+  REJECTED: 'bg-[var(--pe-err-bg)] border-[var(--pe-err-border)] text-[var(--pe-err-ink)]',
 };
 
 export function BookingStatusBadge({ status }: { status: BookingStatus }) {

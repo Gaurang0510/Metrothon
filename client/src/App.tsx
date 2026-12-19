@@ -17,29 +17,29 @@ function ToastBanner() {
 
   const toneClass =
     toast.tone === 'error'
-      ? 'bg-[#dc2626] text-white'
+      ? 'bg-[#dc2626]/90 border-[#f87171]/40 text-white'
       : toast.tone === 'info'
-        ? 'bg-[#102a2a] text-white'
-        : 'bg-[#087f5b] text-white';
+        ? 'glass-strong text-[var(--pe-ink)]'
+        : 'bg-[#087f5b]/92 border-[#6ee7b7]/40 text-white';
 
   return (
     <div
-      className="fixed bottom-4 right-4 left-4 sm:left-auto z-[800] sm:max-w-sm animate-fade-up"
+      className="fixed bottom-5 right-4 left-4 sm:left-auto z-[800] sm:max-w-sm animate-fade-up"
       role="status"
       aria-live="polite"
     >
       <div
-        className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-[var(--shadow-elevated)] text-label-md ${toneClass}`}
+        className={`flex items-center gap-2.5 px-4 py-3 rounded-2xl border backdrop-blur-xl shadow-[var(--shadow-elevated)] text-label-md ${toneClass}`}
       >
         {toast.tone === 'error' && <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />}
-        {toast.tone === 'info' && <Info className="w-4 h-4 shrink-0" aria-hidden="true" />}
+        {toast.tone === 'info' && <Info className="w-4 h-4 shrink-0 text-[#10b981]" aria-hidden="true" />}
         {toast.tone === 'success' && <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />}
         <span className="flex-1">{toast.message}</span>
         <button
           type="button"
           onClick={clearToast}
           aria-label="Dismiss notification"
-          className="p-0.5 rounded-md opacity-85 hover:opacity-100 hover:bg-white/15 shrink-0"
+          className="p-0.5 rounded-full opacity-80 hover:opacity-100 hover:bg-white/15 shrink-0"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -52,7 +52,7 @@ function AppShell() {
   const { error } = useGullyPass();
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f7f9f7] text-[#172b2a]">
+    <div className="min-h-screen flex flex-col text-[var(--pe-ink)]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -60,7 +60,7 @@ function AppShell() {
       {error && (
         <div
           role="alert"
-          className="bg-[#fef2f2] text-[#991b1b] border-b border-[#fecaca] px-4 py-2 text-center text-label-sm flex items-center justify-center gap-2"
+          className="bg-[#fef2f2] border-b border-[#fecaca] text-[#991b1b] px-4 py-2 text-center text-label-sm flex items-center justify-center gap-2 backdrop-blur-md"
         >
           <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{error} — retrying connection automatically.</span>

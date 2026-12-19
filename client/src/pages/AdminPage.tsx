@@ -36,6 +36,7 @@ import { BookingStatusBadge } from '../components/BookingStatusBadge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PanelSkeleton } from '../components/ui/Skeleton';
+import { BentoCard, BentoGrid } from '../components/ui/BentoGrid';
 
 const SHIFTS: CaptainShift[] = [
   'Morning (7am-2pm)',
@@ -528,42 +529,74 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
         </div>
       </section>
 
-      {/* KPI Strip */}
-      <section className={`grid ${compact ? 'grid-cols-2 gap-3' : 'grid-cols-2 lg:grid-cols-4 gap-4'}`}>
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4">
-          <p className="text-label-sm text-light-on-surface-variant">{t('admin.utilization')}</p>
-          <p className="font-mono text-2xl font-bold text-light-on-surface tabular-nums mt-1">
-            {state.kpis.utilizationPercent}%
-          </p>
-          <p className="text-label-sm text-light-on-surface-variant mt-0.5 tabular-nums">
-            {state.kpis.totalCapacity} legal spots
-          </p>
-        </div>
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4">
-          <p className="text-label-sm text-light-on-surface-variant">{t('admin.activeCheckIns')}</p>
-          <p className="font-mono text-2xl font-bold text-status-legal tabular-nums mt-1">
-            {state.kpis.totalActiveCheckIns}
-          </p>
-          <p className="text-label-sm text-light-on-surface-variant mt-0.5">{t('driver.autoRelease')}</p>
-        </div>
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4">
-          <p className="text-label-sm text-light-on-surface-variant">{t('admin.avgConfidence')}</p>
-          <p className="font-mono text-2xl font-bold text-status-free tabular-nums mt-1">
-            {state.kpis.avgConfidence}%
-          </p>
-          <p className="text-label-sm text-light-on-surface-variant mt-0.5">Time-decay weighted</p>
-        </div>
-        <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4">
-          <p className="text-label-sm text-light-on-surface-variant">{t('admin.openLegal')}</p>
-          <p className="font-mono text-2xl font-bold text-light-on-surface tabular-nums mt-1">
-            {state.kpis.legalOpenLanes}/{state.kpis.totalLanes}
-          </p>
-          <p className="text-label-sm text-light-on-surface-variant mt-0.5 tabular-nums">
-            {state.kpis.disabledLanes} {t('common.closed')} · {state.kpis.fullLanes}{' '}
-            {t('common.full')}
-          </p>
-        </div>
-      </section>
+      {/* Glass Bento KPI Strip */}
+      {compact ? (
+        <section className="grid grid-cols-2 gap-3">
+          <div className="glass-card rounded-2xl p-4">
+            <p className="text-label-sm text-[var(--pe-ink-muted)]">{t('admin.utilization')}</p>
+            <p className="font-mono text-2xl font-bold text-[var(--pe-ink)] tabular-nums mt-1">
+              {state.kpis.utilizationPercent}%
+            </p>
+          </div>
+          <div className="glass-card rounded-2xl p-4">
+            <p className="text-label-sm text-[var(--pe-ink-muted)]">{t('admin.openLegal')}</p>
+            <p className="font-mono text-2xl font-bold text-[#10b981] tabular-nums mt-1">
+              {state.kpis.legalOpenLanes}/{state.kpis.totalLanes}
+            </p>
+          </div>
+        </section>
+      ) : (
+        <BentoGrid cols={4}>
+          <BentoCard
+            span="auto"
+            accent="emerald"
+            eyebrow={t('admin.utilization')}
+            title={`${state.kpis.totalCapacity} legal spots`}
+            description="Across Sitabuldi, Dharampeth & Sadar"
+            header={
+              <p className="font-headline text-3xl font-extrabold text-[var(--pe-ink)] tabular-nums">
+                {state.kpis.utilizationPercent}%
+              </p>
+            }
+          />
+          <BentoCard
+            span="auto"
+            accent="neutral"
+            eyebrow={t('admin.activeCheckIns')}
+            title={t('driver.autoRelease')}
+            description="Live passive check-in count"
+            header={
+              <p className="font-headline text-3xl font-extrabold text-[#10b981] tabular-nums">
+                {state.kpis.totalActiveCheckIns}
+              </p>
+            }
+          />
+          <BentoCard
+            span="auto"
+            accent="emerald"
+            eyebrow={t('admin.avgConfidence')}
+            title="Time-decay weighted"
+            description="Freshness × active driver boost"
+            header={
+              <p className="font-headline text-3xl font-extrabold text-[var(--pe-ink)] tabular-nums">
+                {state.kpis.avgConfidence}%
+              </p>
+            }
+          />
+          <BentoCard
+            span="auto"
+            accent="amber"
+            eyebrow={t('admin.openLegal')}
+            title={`${state.kpis.disabledLanes} ${t('common.closed')} · ${state.kpis.fullLanes} ${t('common.full')}`}
+            description={`${state.effectiveParity} Day rule active`}
+            header={
+              <p className="font-headline text-3xl font-extrabold text-[var(--pe-ink)] tabular-nums">
+                {state.kpis.legalOpenLanes}/{state.kpis.totalLanes}
+              </p>
+            }
+          />
+        </BentoGrid>
+      )}
 
       {/* Map + Event Log */}
       <div
