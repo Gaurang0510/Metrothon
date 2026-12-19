@@ -271,24 +271,35 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     let isCancelled = false;
     let eventSource: EventSource | null = null;
     let reconnectTimer: number | null = null;
+    let pollTimer: number | null = null;
+    let sseFailures = 0;
 
-    async function fetchInitial() {
+    async function fetchStateSnapshot(markConnectedOnSuccess: boolean = false) {
       try {
         const res = await fetch('/api/state');
         if (!res.ok) throw new Error('Unable to load live lane data');
         const data = (await res.json()) as ServerStateSnapshot;
         if (!isCancelled) {
           setState(data);
+          if (markConnectedOnSuccess) setConnected(true);
           setLoading(false);
           setError(null);
           syncDriverBookings();
         }
       } catch (err) {
         if (!isCancelled) {
+          setConnected(false);
           setError(err instanceof Error ? err.message : 'Network error');
           setLoading(false);
         }
       }
+    }
+
+    function startPollingFallback() {
+      if (pollTimer !== null || isCancelled) return;
+      pollTimer = window.setInterval(() => {
+        void fetchStateSnapshot(true);
+      }, 5000);
     }
 
     function connectStream() {
@@ -298,6 +309,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         try {
           const parsed = JSON.parse((event as MessageEvent).data) as ServerStateSnapshot;
           if (!isCancelled) {
+            sseFailures = 0;
             setState(parsed);
             setConnected(true);
             setLoading(false);
@@ -313,20 +325,27 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
       };
       eventSource.onerror = () => {
         if (isCancelled) return;
-        setConnected(false);
+        sseFailures += 1;
         eventSource?.close();
+        if (sseFailures >= 2) {
+          // Serverless deployments (e.g. Vercel) close SSE streams; fall back to 5s polling
+          startPollingFallback();
+          return;
+        }
+        setConnected(false);
         if (reconnectTimer) window.clearTimeout(reconnectTimer);
         reconnectTimer = window.setTimeout(connectStream, 2500);
       };
     }
 
-    fetchInitial();
+    fetchStateSnapshot();
     connectStream();
 
     return () => {
       isCancelled = true;
       eventSource?.close();
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (pollTimer) window.clearInterval(pollTimer);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, [syncDriverBookings]);

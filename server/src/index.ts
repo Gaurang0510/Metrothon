@@ -75,6 +75,17 @@ try {
 // Persisted live state & operational records live in Supabase Postgres (via GullyPassDB).
 let store: PersistedStore = createInitialStore();
 let db: GullyPassDB;
+let lastStoreSyncMs = 0;
+const isVercel = Boolean(process.env.VERCEL);
+
+async function refreshStoreIfNeeded(force: boolean = false): Promise<void> {
+  if (!db) return;
+  const now = Date.now();
+  if (force || isVercel || now - lastStoreSyncMs > 5000) {
+    store = await db.loadPersistedStore();
+    lastStoreSyncMs = now;
+  }
+}
 
 type AsyncRouteHandler = (req: Request, res: Response) => Promise<void>;
 function asyncRoute(handler: AsyncRouteHandler) {
@@ -223,33 +234,37 @@ function broadcastState(): void {
   }
 }
 
-const sweepInterval = setInterval(() => {
-  if (!db) return;
-  void (async () => {
-    try {
-      const expiredCheckIns = await expireStaleCheckIns(Date.now());
-      const expiredBookings = await db.expireStaleBookings(Date.now());
-      await db.purgeExpiredRecords(Date.now());
-      if (expiredCheckIns > 0 || expiredBookings > 0) {
-        broadcastState();
-      }
-    } catch (err) {
-      console.error('[Sweep] Failed:', err instanceof Error ? err.message : String(err));
-    }
-  })();
-}, 30000);
-sweepInterval.unref?.();
+const sweepInterval = !isVercel
+  ? setInterval(() => {
+      if (!db) return;
+      void (async () => {
+        try {
+          const expiredCheckIns = await expireStaleCheckIns(Date.now());
+          const expiredBookings = await db.expireStaleBookings(Date.now());
+          await db.purgeExpiredRecords(Date.now());
+          if (expiredCheckIns > 0 || expiredBookings > 0) {
+            broadcastState();
+          }
+        } catch (err) {
+          console.error('[Sweep] Failed:', err instanceof Error ? err.message : String(err));
+        }
+      })();
+    }, 30000)
+  : null;
+sweepInterval?.unref?.();
 
-const pingInterval = setInterval(() => {
-  for (const client of sseClients) {
-    try {
-      client.write(': ping\n\n');
-    } catch {
-      sseClients.delete(client);
-    }
-  }
-}, 25000);
-pingInterval.unref?.();
+const pingInterval = !isVercel
+  ? setInterval(() => {
+      for (const client of sseClients) {
+        try {
+          client.write(': ping\n\n');
+        } catch {
+          sseClients.delete(client);
+        }
+      }
+    }, 25000)
+  : null;
+pingInterval?.unref?.();
 
 async function deliverSmsOtp(mobile: string, otp: string): Promise<'sms_gateway' | 'preview'> {
   const webhookUrl = process.env.SMS_WEBHOOK_URL?.trim();
@@ -296,26 +311,33 @@ async function requireAdmin(req: Request, res: Response): Promise<boolean> {
   return true;
 }
 
-async function startServer(): Promise<void> {
+let appPromise: Promise<express.Express> | null = null;
+
+export async function getExpressApp(): Promise<express.Express> {
+  if (appPromise) return appPromise;
+  appPromise = createApp();
+  return appPromise;
+}
+
+async function createApp(): Promise<express.Express> {
   if (!isSupabaseConfigured()) {
     const env = getSupabaseEnv();
-    console.error(
-      [
-        '',
-        '[Supabase] Server cannot start: missing required environment variables.',
-        `  SUPABASE_URL:        ${env.url ? 'set' : 'MISSING'}`,
-        `  SUPABASE_SECRET_KEY: ${env.secretKey ? 'set' : 'MISSING'}`,
-        '',
-        'Add SUPABASE_SECRET_KEY to .env from:',
-        '  https://supabase.com/dashboard/project/amwiroofowqszornbhmf/settings/api-keys',
-        '',
-      ].join('\n')
-    );
+    const message = [
+      '[Supabase] Server cannot start: missing required environment variables.',
+      `  SUPABASE_URL:        ${env.url ? 'set' : 'MISSING'}`,
+      `  SUPABASE_SECRET_KEY: ${env.secretKey ? 'set' : 'MISSING'}`,
+      'Add SUPABASE_SECRET_KEY from https://supabase.com/dashboard/project/amwiroofowqszornbhmf/settings/api-keys',
+    ].join('\n');
+    if (isVercel) {
+      throw new Error(message);
+    }
+    console.error(`\n${message}\n`);
     process.exit(1);
   }
 
   db = new GullyPassDB();
   store = await db.init();
+  lastStoreSyncMs = Date.now();
   console.log(
     `[Supabase] Connected (${getSupabaseEnv().url}) · ${store.lanes.length} lanes loaded`
   );
@@ -350,6 +372,7 @@ async function startServer(): Promise<void> {
   app.get(
     '/api/stream',
     asyncRoute(async (req: Request, res: Response) => {
+      await refreshStoreIfNeeded(isVercel);
       await expireStaleCheckIns();
       await db.expireStaleBookings();
       res.setHeader('Content-Type', 'text/event-stream');
@@ -358,6 +381,10 @@ async function startServer(): Promise<void> {
       res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders?.();
       res.write(`event: state\ndata: ${JSON.stringify(buildSnapshot())}\n\n`);
+      if (isVercel) {
+        res.end();
+        return;
+      }
       sseClients.add(res);
       req.on('close', () => sseClients.delete(res));
     })
@@ -366,6 +393,7 @@ async function startServer(): Promise<void> {
   app.get(
     '/api/state',
     asyncRoute(async (_req: Request, res: Response) => {
+      await refreshStoreIfNeeded(isVercel);
       await expireStaleCheckIns();
       await db.expireStaleBookings();
       res.json(buildSnapshot());
@@ -375,6 +403,7 @@ async function startServer(): Promise<void> {
   app.get(
     '/api/lanes',
     asyncRoute(async (req: Request, res: Response) => {
+      await refreshStoreIfNeeded(isVercel);
       await expireStaleCheckIns();
       const areaFilter = sanitizeText(req.query.area, 40);
       const snapshot = buildSnapshot();
@@ -1816,7 +1845,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  if (isProduction) {
+  if (isProduction && !isVercel) {
     const distPath = path.resolve(PROJECT_ROOT, 'client/dist');
     if (fs.existsSync(distPath)) {
       app.use(express.static(distPath));
@@ -1826,12 +1855,18 @@ async function startServer(): Promise<void> {
     }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`GullyPass API server running on http://localhost:${PORT}`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start GullyPass server:', err);
-  process.exit(1);
-});
+if (!isVercel) {
+  getExpressApp()
+    .then((app) => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`GullyPass API server running on http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start GullyPass server:', err);
+      process.exit(1);
+    });
+}
