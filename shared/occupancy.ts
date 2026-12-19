@@ -83,14 +83,19 @@ export function computeLaneState(
   lane: SeedLane,
   activeCheckInsForLane: ActiveCheckIn[],
   effectiveParity: ParityDay,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  activeBookingsForLane: { vehicleType: VehicleType }[] = []
 ): ComputedLane {
   const isLegalToday = isRuleLegalOnParity(lane.rule, effectiveParity);
   const minutesSinceUpdate = Math.max(0, Math.round((nowMs - lane.lastReportedAt) / 60000));
   const decayFactor = Math.exp(-DECAY_LAMBDA * minutesSinceUpdate);
 
-  const active2W = activeCheckInsForLane.filter((c) => c.vehicleType === '2W').length;
-  const active4W = activeCheckInsForLane.filter((c) => c.vehicleType === '4W').length;
+  const checkIn2W = activeCheckInsForLane.filter((c) => c.vehicleType === '2W').length;
+  const checkIn4W = activeCheckInsForLane.filter((c) => c.vehicleType === '4W').length;
+  const booked2W = activeBookingsForLane.filter((b) => b.vehicleType === '2W').length;
+  const booked4W = activeBookingsForLane.filter((b) => b.vehicleType === '4W').length;
+  const active2W = checkIn2W + booked2W;
+  const active4W = checkIn4W + booked4W;
   const totalCapacity = lane.capacity2W + lane.capacity4W;
   const totalActive = active2W + active4W;
 

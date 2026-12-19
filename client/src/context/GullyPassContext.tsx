@@ -761,6 +761,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         });
         const data = await res.json();
         if (!res.ok) return { ok: false, error: data?.error ?? 'Could not create reservation.' };
+        if (data?.state) setState(data.state);
         const full: DriverLocalBooking = { ...data.booking, qrToken: data.qrToken };
         setMyBookings((prev) => {
           const next = [full, ...prev].slice(0, 30);
@@ -808,6 +809,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           showToast(data?.error ?? 'Could not cancel booking.', 'error');
           return false;
         }
+        if (data?.state) setState(data.state);
         await syncDriverBookings();
         showToast(`Booking ${bookingId} cancelled.`, 'info');
         return true;
@@ -834,6 +836,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           showToast(data?.error ?? 'Could not complete parking.', 'error');
           return false;
         }
+        if (data?.state) setState(data.state);
         await syncDriverBookings();
         if (data?.penaltyApplied && data?.booking?.penaltyInr) {
           showToast(

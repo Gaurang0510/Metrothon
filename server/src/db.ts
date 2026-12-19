@@ -1601,6 +1601,29 @@ export class GullyPassDB {
     return this.getBookingById(id);
   }
 
+  public async listTodayActiveBookings(
+    nowMs: number = Date.now()
+  ): Promise<{ id: string; laneId: string; vehicleType: VehicleType }[]> {
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const istDate = new Date(nowMs + IST_OFFSET_MS);
+    const startOfTodayMs =
+      Date.UTC(istDate.getUTCFullYear(), istDate.getUTCMonth(), istDate.getUTCDate()) - IST_OFFSET_MS;
+    const endOfTodayMs = startOfTodayMs + 24 * 60 * 60 * 1000;
+
+    const { data, error } = await this.client
+      .from('bookings')
+      .select('id, lane_id, vehicle_type')
+      .in('status', ['CONFIRMED', 'AWAITING_VERIFICATION', 'APPROVED', 'ACTIVE'])
+      .lt('start_time', endOfTodayMs)
+      .gt('end_time', startOfTodayMs);
+    assertOk(error, 'listTodayActiveBookings');
+    return ((data ?? []) as { id: string; lane_id: string; vehicle_type: VehicleType }[]).map((r) => ({
+      id: r.id,
+      laneId: r.lane_id,
+      vehicleType: r.vehicle_type,
+    }));
+  }
+
   public async listBookingsByLane(laneId: string, limit: number = 100): Promise<BookingSummary[]> {
     await this.expireStaleBookings();
     const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));

@@ -216,13 +216,15 @@ async function expireStaleCheckIns(nowMs: number = Date.now()): Promise<number> 
   return expiredIds.length;
 }
 
-function buildSnapshot(nowMs: number = Date.now()): ServerStateSnapshot {
+async function buildSnapshot(nowMs: number = Date.now()): Promise<ServerStateSnapshot> {
   const calendarParity = getCalendarParity(new Date(nowMs));
   const effectiveParity = getEffectiveParity(store.parityOverride, new Date(nowMs));
+  const todayBookings = db ? await db.listTodayActiveBookings(nowMs) : [];
 
   const computedLanes = store.lanes.map((lane) => {
     const laneCheckIns = store.checkIns.filter((c) => c.laneId === lane.id);
-    return computeLaneState(lane, laneCheckIns, effectiveParity, nowMs);
+    const laneBookings = todayBookings.filter((b) => b.laneId === lane.id);
+    return computeLaneState(lane, laneCheckIns, effectiveParity, nowMs, laneBookings);
   });
 
   const kpis = computeDashboardKPIs(computedLanes, store.checkIns);
@@ -245,9 +247,9 @@ function buildSnapshot(nowMs: number = Date.now()): ServerStateSnapshot {
 
 const sseClients = new Set<Response>();
 
-function broadcastState(): void {
+async function broadcastState(): Promise<void> {
   if (sseClients.size === 0) return;
-  const payload = JSON.stringify(buildSnapshot());
+  const payload = JSON.stringify(await buildSnapshot());
   for (const client of sseClients) {
     try {
       client.write(`event: state\ndata: ${payload}\n\n`);
@@ -266,7 +268,7 @@ const sweepInterval = !isVercel
           const expiredBookings = await db.expireStaleBookings(Date.now());
           await db.purgeExpiredRecords(Date.now());
           if (expiredCheckIns > 0 || expiredBookings > 0) {
-            broadcastState();
+            await broadcastState();
           }
         } catch (err) {
           console.error('[Sweep] Failed:', err instanceof Error ? err.message : String(err));
@@ -403,7 +405,7 @@ async function createApp(): Promise<express.Express> {
       res.setHeader('Connection', 'keep-alive');
       res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders?.();
-      res.write(`event: state\ndata: ${JSON.stringify(buildSnapshot())}\n\n`);
+      res.write(`event: state\ndata: ${JSON.stringify(await buildSnapshot())}\n\n`);
       if (isVercel) {
         res.end();
         return;
@@ -419,7 +421,7 @@ async function createApp(): Promise<express.Express> {
       await refreshStoreIfNeeded(isVercel);
       await expireStaleCheckIns();
       await db.expireStaleBookings();
-      res.json(buildSnapshot());
+      res.json(await buildSnapshot());
     })
   );
 
@@ -429,7 +431,7 @@ async function createApp(): Promise<express.Express> {
       await refreshStoreIfNeeded(isVercel);
       await expireStaleCheckIns();
       const areaFilter = sanitizeText(req.query.area, 40);
-      const snapshot = buildSnapshot();
+      const snapshot = await buildSnapshot();
       const filtered =
         areaFilter && areaFilter !== 'ALL'
           ? snapshot.lanes.filter((l) => l.area.toLowerCase() === areaFilter.toLowerCase())
@@ -642,12 +644,14 @@ async function createApp(): Promise<express.Express> {
         `${vehicleReg} (${vehicleType}) · ${durationMinutes}m · ₹${amountInr}`,
         lane.id
       );
-      broadcastState();
+      const snapshot = await buildSnapshot();
+      await broadcastState();
 
       res.status(201).json({
         ok: true,
         booking,
         qrToken, // Returned once to the creating driver; server stores only SHA-256 hash
+        state: snapshot,
       });
     })
   );
@@ -721,8 +725,9 @@ async function createApp(): Promise<express.Express> {
         details: `${booking.vehicleReg} cancelled reservation at ${booking.laneName}`,
       });
       await appendEvent('CHECKOUT', `Booking ${id} cancelled`, `${booking.laneName} slot released`, booking.laneId);
-      broadcastState();
-      res.json({ ok: true, booking: updated });
+      const snapshot = await buildSnapshot();
+      await broadcastState();
+      res.json({ ok: true, booking: updated, state: snapshot });
     })
   );
 
@@ -765,8 +770,9 @@ async function createApp(): Promise<express.Express> {
           ? `${booking.vehicleReg} completed late (${updated!.overdueMinutes}m overdue) — ₹${updated!.penaltyInr} penalty applied`
           : `${booking.vehicleReg} completed parking at ${booking.laneName}`,
       });
-      broadcastState();
-      res.json({ ok: true, booking: updated, penaltyApplied });
+      const snapshot = await buildSnapshot();
+      await broadcastState();
+      res.json({ ok: true, booking: updated, penaltyApplied, state: snapshot });
     })
   );
 
@@ -1598,8 +1604,8 @@ async function createApp(): Promise<express.Express> {
         note ? `${lane.area} · ${note}` : `${lane.area} · ${captain.badgeId}`,
         lane.id
       );
-      const snapshot = buildSnapshot();
-      broadcastState();
+      const snapshot = await buildSnapshot();
+      await broadcastState();
       res.json({ ok: true, state: snapshot });
     })
   );
@@ -1616,7 +1622,7 @@ async function createApp(): Promise<express.Express> {
         res.status(400).json({ error: 'Valid laneId and vehicleType (2W or 4W) are required.' });
         return;
       }
-      const snapshotBefore = buildSnapshot();
+      const snapshotBefore = await buildSnapshot();
       const computedLane = snapshotBefore.lanes.find((l) => l.id === laneId);
       if (!computedLane) {
         res.status(404).json({ error: 'Lane not found.' });
@@ -1661,8 +1667,8 @@ async function createApp(): Promise<express.Express> {
         `${vehicleType} · ${computedLane.area} · Auto-expires in 60m`,
         computedLane.id
       );
-      const snapshot = buildSnapshot();
-      broadcastState();
+      const snapshot = await buildSnapshot();
+      await broadcastState();
       res.json({ ok: true, checkIn, state: snapshot });
     })
   );
@@ -1700,8 +1706,8 @@ async function createApp(): Promise<express.Express> {
         `${existing.vehicleType} spot released immediately`,
         existing.laneId
       );
-      const snapshot = buildSnapshot();
-      broadcastState();
+      const snapshot = await buildSnapshot();
+      await broadcastState();
       res.json({ ok: true, state: snapshot });
     })
   );
@@ -1731,8 +1737,8 @@ async function createApp(): Promise<express.Express> {
         `Traffic control set day rule to ${override === 'AUTO' ? `AUTO (${effective})` : `${override} DAY`}`,
         `All lanes recalculated across Driver, Captain, and Admin views`
       );
-      const snapshot = buildSnapshot();
-      broadcastState();
+      const snapshot = await buildSnapshot();
+      await broadcastState();
       res.json({ ok: true, state: snapshot });
     })
   );
@@ -1761,8 +1767,8 @@ async function createApp(): Promise<express.Express> {
       await db.insertRewardClaim(claim);
       store.claims = [claim, ...store.claims];
       await appendEvent('REPORT', `${captain.fullName} queued reward (${operator})`, `₹${store.rewardAmount} recharge request recorded`);
-      const snapshot = buildSnapshot();
-      broadcastState();
+      const snapshot = await buildSnapshot();
+      await broadcastState();
       res.json({ ok: true, claim, state: snapshot });
     })
   );
@@ -1782,8 +1788,8 @@ async function createApp(): Promise<express.Express> {
         details: 'Reset lane baseline state in Supabase (captains, bookings, and audit logs preserved)',
       });
       await appendEvent('RESET', 'Demo state reset to Nagpur baseline', '8 side lanes refreshed');
-      const snapshot = buildSnapshot();
-      broadcastState();
+      const snapshot = await buildSnapshot();
+      await broadcastState();
       res.json({ ok: true, state: snapshot });
     })
   );
@@ -1802,7 +1808,7 @@ async function createApp(): Promise<express.Express> {
       const defaultCenter = AREA_CENTERS.Sitabuldi.center;
       const lat = typeof body.lat === 'number' && Number.isFinite(body.lat) ? body.lat : defaultCenter[0];
       const lng = typeof body.lng === 'number' && Number.isFinite(body.lng) ? body.lng : defaultCenter[1];
-      const snapshot = buildSnapshot();
+      const snapshot = await buildSnapshot();
 
       if (!message || (!message.includes('PARK') && !message.includes('HELP') && !message.includes('SPOT'))) {
         const helpResp: WhatsAppResponse = {
