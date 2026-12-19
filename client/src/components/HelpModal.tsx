@@ -38,24 +38,24 @@ export function HelpModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[720] bg-[#102a2a]/55 flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[720] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="help-modal-title"
       onClick={closeHelp}
     >
       <div
-        className="w-full max-w-2xl bg-white border border-[#e5eae7] rounded-2xl shadow-[var(--shadow-elevated)] overflow-hidden my-auto animate-fade-up"
+        className="w-full max-w-2xl glass-strong rounded-[26px] overflow-hidden my-auto animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="bg-[#102a2a] text-white px-6 py-4 flex items-center justify-between gap-3">
+        <div className="bg-[var(--pe-surface-muted)] border-b border-[var(--pe-border)] text-[var(--pe-ink)] px-6 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <HelpCircle className="w-5 h-5 text-[#10b981]" aria-hidden="true" />
             <div>
               <h2 id="help-modal-title" className="text-title-lg">
                 How ParkEase Works
               </h2>
-              <p className="text-label-sm text-white/75">
+              <p className="text-label-sm text-[var(--pe-ink-muted)]">
                 Quick guide, tariffs, Odd/Even rules, and interactive tours
               </p>
             </div>
@@ -64,9 +64,9 @@ export function HelpModal() {
             type="button"
             onClick={closeHelp}
             aria-label="Close help"
-            className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10"
+            className="w-9 h-9 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]"
           >
-            <X className="w-5 h-5" aria-hidden="true" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 

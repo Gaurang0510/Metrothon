@@ -12,26 +12,26 @@ const LANE_STATUS_STYLE: Record<
   { bg: string; text: string; defaultLabel: string; dot: string }
 > = {
   GREEN: {
-    bg: 'bg-[#ecfdf5] border-[#a7f3d0]',
-    text: 'text-[#065f46]',
+    bg: 'bg-[var(--pe-free-bg)] border-[var(--pe-free-border)]',
+    text: 'text-[var(--pe-free-ink)]',
     defaultLabel: 'Available',
     dot: 'bg-[#10b981]',
   },
   YELLOW: {
-    bg: 'bg-[#fffbeb] border-[#fde68a]',
-    text: 'text-[#92400e]',
+    bg: 'bg-[var(--pe-warn-bg)] border-[var(--pe-warn-border)]',
+    text: 'text-[var(--pe-warn-ink)]',
     defaultLabel: 'Limited',
     dot: 'bg-[#f59e0b]',
   },
   RED: {
-    bg: 'bg-[#fef2f2] border-[#fecaca]',
-    text: 'text-[#991b1b]',
+    bg: 'bg-[var(--pe-err-bg)] border-[var(--pe-err-border)]',
+    text: 'text-[var(--pe-err-ink)]',
     defaultLabel: 'Full',
     dot: 'bg-[#dc2626]',
   },
   DISABLED: {
-    bg: 'bg-[#f1f5f9] border-[#cbd5e1]',
-    text: 'text-[#334155]',
+    bg: 'bg-[var(--pe-legal-bg)] border-[var(--pe-legal-border)]',
+    text: 'text-[var(--pe-ink-muted)]',
     defaultLabel: 'Closed (Rule)',
     dot: 'bg-[#64748b]',
   },
@@ -77,7 +77,7 @@ export function OccupancyBar({
 
   return (
     <div
-      className="w-full h-1.5 rounded-full bg-[#e9efeb] overflow-hidden"
+      className="w-full h-1.5 rounded-full bg-[var(--pe-surface-subtle)] overflow-hidden"
       role="progressbar"
       aria-valuenow={free}
       aria-valuemin={0}
