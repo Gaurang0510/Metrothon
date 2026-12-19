@@ -51,7 +51,7 @@ export function TopNav() {
               Park<span className="text-[#10b981]">Ease</span>
             </span>
             <span className="text-[10px] font-medium text-[var(--pe-ink-muted)] hidden sm:inline tracking-wide uppercase">
-              Nagpur Smart Parking
+              {t('brand.tagline')}
             </span>
           </div>
         </NavLink>
@@ -100,7 +100,7 @@ export function TopNav() {
               }`}
               aria-hidden="true"
             />
-            <span>{connected ? 'Live' : 'Syncing'}</span>
+            <span>{connected ? t('nav.live') : t('nav.syncing')}</span>
           </span>
 
           {/* Odd/Even Day Pill */}
@@ -108,15 +108,15 @@ export function TopNav() {
             className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full glass-pill text-[var(--pe-ink)] text-[11px] font-semibold whitespace-nowrap"
             title="Active alternate-day parking rule"
           >
-            {t('nav.dayBadge', { parity })}
+            {t('nav.dayBadge', { parity: t(`parity.${parity}`) })}
           </span>
 
           {/* Dark / Light Theme Toggle */}
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={theme === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}
+            aria-label={theme === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}
             className="inline-flex items-center justify-center w-9 h-9 rounded-full glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-all"
           >
             {theme === 'dark' ? (
@@ -135,7 +135,7 @@ export function TopNav() {
             className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-all"
           >
             <HelpCircle className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
-            <span>Help</span>
+            <span>{t('nav.help')}</span>
           </button>
 
           {/* Language Switcher */}
@@ -212,9 +212,9 @@ export function TopNav() {
             );
           })}
           <div className="mt-2 pt-2 border-t border-[var(--pe-border)] flex items-center justify-between px-3 text-label-sm text-[var(--pe-ink-muted)]">
-            <span>Active Rule: {t('nav.dayBadge', { parity })}</span>
+            <span>{t('nav.activeRule')}: {t('nav.dayBadge', { parity: t(`parity.${parity}`) })}</span>
             <span className={connected ? 'text-[#10b981] font-semibold' : 'text-[#f59e0b]'}>
-              {connected ? '● Live' : '● Syncing'}
+              {connected ? `● ${t('nav.live')}` : `● ${t('nav.syncing')}`}
             </span>
           </div>
         </nav>

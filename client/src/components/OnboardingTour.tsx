@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useOnboarding } from '../context/OnboardingContext';
 import type { OnboardingRole } from '../context/OnboardingContext';
+import { useI18n } from '../i18n';
 import { Stepper } from './ui/Stepper';
 
 interface TourStep {
@@ -164,6 +165,7 @@ const ROLE_META: Record<OnboardingRole, { label: string; steps: TourStep[] }> = 
 
 export function OnboardingTour() {
   const { activeRole, closeTour } = useOnboarding();
+  const { t } = useI18n();
   const [stepIndex, setStepIndex] = useState(0);
 
   useEffect(() => {
@@ -209,19 +211,25 @@ export function OnboardingTour() {
               P
             </span>
             <div>
-              <p className="text-label-sm font-semibold text-[#10b981]">{meta.label}</p>
+              <p className="text-label-sm font-semibold text-[#10b981]">
+                {activeRole === 'driver'
+                  ? t('tour.driverLabel')
+                  : activeRole === 'captain'
+                    ? t('tour.captainLabel')
+                    : t('tour.adminLabel')}
+              </p>
               <p className="text-[11px] text-[var(--pe-ink-muted)] tabular-nums">
-                Step {stepIndex + 1} of {total}
+                {t('common.stepOf', { current: stepIndex + 1, total })}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => closeTour(true)}
-            aria-label="Skip guide"
+            aria-label={t('tour.skipLabel')}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-pill text-label-sm text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)] transition-colors"
           >
-            <span>Skip</span>
+            <span>{t('common.skip')}</span>
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
@@ -253,7 +261,7 @@ export function OnboardingTour() {
 
           {step.tip && (
             <div className="rounded-xl bg-[#f0fdfa] border border-[#ccfbf1] px-3.5 py-2.5 text-label-sm text-[#115e59]">
-              <strong className="font-semibold">Tip:</strong> {step.tip}
+              <strong className="font-semibold">{t('tour.tip')}:</strong> {step.tip}
             </div>
           )}
 
@@ -278,7 +286,7 @@ export function OnboardingTour() {
                   className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-[#e5eae7] bg-white text-label-md text-[#172b2a] hover:bg-[#f2f6f3] transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                  <span>Back</span>
+                  <span>{t('common.back')}</span>
                 </button>
               )}
               <button
@@ -289,7 +297,7 @@ export function OnboardingTour() {
                 }}
                 className="inline-flex items-center gap-1 px-5 py-2 text-label-md glass-cta"
               >
-                <span>{isLast ? 'Finish' : 'Next'}</span>
+                <span>{isLast ? t('common.finish') : t('common.next')}</span>
                 {!isLast && <ChevronRight className="w-4 h-4" aria-hidden="true" />}
               </button>
             </div>

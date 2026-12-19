@@ -46,7 +46,7 @@ export function MobileBottomNav() {
           className="flex flex-col items-center justify-center gap-1 rounded-2xl mx-0.5 my-1 text-[11px] font-semibold text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)] active:scale-95 transition-all"
         >
           <HelpCircle className="w-[18px] h-[18px] text-[#10b981] shrink-0" aria-hidden="true" />
-          <span>Help</span>
+          <span>{t('nav.help')}</span>
         </button>
       </div>
     </nav>

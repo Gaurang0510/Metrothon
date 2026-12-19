@@ -1,5 +1,6 @@
 import { AlertTriangle, Ban, CheckCircle2, Clock } from 'lucide-react';
 import type { ComputedLaneStatus } from '../../../../shared/types';
+import { useI18n } from '../../i18n';
 
 interface LaneStatusPillProps {
   status: ComputedLaneStatus;
@@ -38,8 +39,9 @@ const LANE_STATUS_STYLE: Record<
 };
 
 export function LaneStatusPill({ status, labelOverride, compact = false }: LaneStatusPillProps) {
+  const { t } = useI18n();
   const meta = LANE_STATUS_STYLE[status];
-  const label = labelOverride ?? meta.defaultLabel;
+  const label = labelOverride ?? t(`laneStatus.${status}`);
   return (
     <span
       className={`inline-flex items-center gap-1 border rounded-full font-semibold whitespace-nowrap ${meta.bg} ${meta.text} ${

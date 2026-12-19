@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from 'react';
 import { Bell, CheckCircle2, LocateFixed, Navigation, ShieldAlert, XCircle } from 'lucide-react';
 import { Drawer } from '../components/ui/Drawer';
+import { useI18n } from '../i18n';
 
 export interface UserCoords {
   lat: number;
@@ -59,6 +60,7 @@ function mapGeoError(err: GeolocationPositionError): string {
 }
 
 export function PermissionsProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const [userCoords, setUserCoords] = useState<UserCoords | null>(null);
   const [locating, setLocating] = useState(false);
   const [watchingLocation, setWatchingLocation] = useState(false);
@@ -222,7 +224,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--pe-free-bg)] border border-[var(--pe-free-border)] text-[var(--pe-free-ink)] text-[11px] font-semibold">
           <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-          Allowed
+          {t('perm.allowed')}
         </span>
       );
     }
@@ -230,21 +232,21 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--pe-err-bg)] border border-[var(--pe-err-border)] text-[var(--pe-err-ink)] text-[11px] font-semibold">
           <XCircle className="w-3 h-3" aria-hidden="true" />
-          Blocked
+          {t('perm.blocked')}
         </span>
       );
     }
     if (state === 'unsupported') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full glass-inset text-[var(--pe-ink-muted)] text-[11px] font-semibold">
-          Unavailable
+          {t('perm.unavailable')}
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--pe-warn-bg)] border border-[var(--pe-warn-border)] text-[var(--pe-warn-ink)] text-[11px] font-semibold">
         <ShieldAlert className="w-3 h-3" aria-hidden="true" />
-        Not Set
+        {t('perm.notSet')}
       </span>
     );
   };
@@ -256,8 +258,8 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       <Drawer
         open={permissionsDrawerOpen}
         onClose={closePermissionsDrawer}
-        title="Device Permissions"
-        subtitle="Control optional GPS location & browser alerts"
+        title={t('perm.title')}
+        subtitle={t('perm.subtitle')}
       >
         <div className="flex flex-col gap-3.5">
           {/* Location permission card */}
@@ -268,9 +270,9 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
                   <LocateFixed className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-title-md text-[var(--pe-ink)]">Location (GPS)</h3>
+                  <h3 className="text-title-md text-[var(--pe-ink)]">{t('perm.location')}</h3>
                   <p className="text-[12px] text-[var(--pe-ink-muted)]">
-                    Sort parking lanes by real distance from you
+                    {t('perm.locationDesc')}
                   </p>
                 </div>
               </div>
@@ -296,7 +298,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
                 }}
                 className="flex-1 min-h-[40px] px-4 text-label-sm glass-cta disabled:opacity-45"
               >
-                {locating ? 'Locating...' : locationPermission === 'granted' ? 'Refresh GPS' : 'Allow Location'}
+                {locating ? t('driver.locating') : locationPermission === 'granted' ? t('perm.refreshGps') : t('perm.allowLocation')}
               </button>
               {locationPermission === 'granted' && (
                 <button
@@ -309,7 +311,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
                   }`}
                 >
                   <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{watchingLocation ? 'Stop Live' : 'Live Track'}</span>
+                  <span>{watchingLocation ? t('perm.stopLive') : t('perm.liveTrack')}</span>
                 </button>
               )}
             </div>
@@ -323,9 +325,9 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
                   <Bell className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-title-md text-[var(--pe-ink)]">Browser Alerts</h3>
+                  <h3 className="text-title-md text-[var(--pe-ink)]">{t('perm.alerts')}</h3>
                   <p className="text-[12px] text-[var(--pe-ink-muted)]">
-                    Optional alerts for expiry & check-out reminders
+                    {t('perm.alertsDesc')}
                   </p>
                 </div>
               </div>
@@ -338,15 +340,13 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
                 onClick={requestNotifications}
                 className="min-h-[40px] px-4 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
               >
-                {notifPermission === 'denied' ? 'Blocked in Browser Settings' : 'Enable Alerts'}
+                {notifPermission === 'denied' ? t('perm.blockedSettings') : t('perm.enableAlerts')}
               </button>
             )}
           </div>
 
           <p className="text-[11px] text-[var(--pe-ink-muted)] px-1 leading-relaxed">
-            Location is strictly optional — if blocked or skipped, you can always search Sitabuldi,
-            Dharampeth, or Sadar manually. Camera access is requested only when a Captain opens the
-            QR scanner.
+            {t('perm.footer')}
           </p>
         </div>
       </Drawer>
