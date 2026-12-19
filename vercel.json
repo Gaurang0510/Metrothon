@@ -3,12 +3,16 @@
   "buildCommand": "npm run build",
   "outputDirectory": "client/dist",
   "functions": {
-    "api/[...all].ts": {
+    "api/index.ts": {
       "includeFiles": "{firebase-applet-config.json,server/**,shared/**}",
       "maxDuration": 30
     }
   },
   "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    },
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
