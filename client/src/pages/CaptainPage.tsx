@@ -23,6 +23,7 @@ import type {
 import { useGullyPass } from '../context/GullyPassContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { useI18n } from '../i18n';
+import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { ClaimRewardModal } from '../components/ClaimRewardModal';
 import { CaptainQrScanner } from '../components/CaptainQrScanner';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
@@ -210,8 +211,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
   const latestClaim = state.claims.length > 0 ? state.claims[0] : null;
   const countDev = toDevanagariDigits(state.weeklyUpdateCount);
   const amtDev = toDevanagariDigits(state.rewardAmount);
-  const laneDisplayName =
-    locale === 'mr' || locale === 'hi' ? assignedLane.localName : assignedLane.name;
+  const laneDisplayName = getLaneName(assignedLane, locale);
 
   const availabilityOptions: { id: CaptainAvailability; label: string; dot: string }[] = [
     { id: 'ON_DUTY', label: t('captain.onDuty'), dot: 'bg-status-free' },
@@ -300,7 +300,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
             {laneDisplayName}
           </h2>
           <p className="text-label-sm text-light-on-surface-variant">
-            {assignedLane.area} · {t('captain.laneRestricted')}
+            {getAreaLabel(assignedLane.area, locale)} · {t('captain.laneRestricted')}
           </p>
         </div>
 

@@ -11,6 +11,7 @@ import {
 import type { AreaId, ComputedLane, ComputedLaneStatus, VehicleType } from '../../../shared/types';
 import { AREA_CENTERS } from '../../../shared/types';
 import { useI18n } from '../i18n';
+import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { LaneStatusPill } from './ui/StatusPill';
 
 interface NagpurMapProps {
@@ -107,7 +108,7 @@ function LanePopupCard({
   onCheckIn?: (lane: ComputedLane, vehicleType: VehicleType) => void;
   onReserveLane?: (lane: ComputedLane, vehicleType: VehicleType) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const checkinVehicle: VehicleType = vehicleType ?? (lane.free2W > 0 ? '2W' : '4W');
   const rateText = checkinVehicle === '2W' ? '₹10/hr' : '₹30/hr';
   const popupFreeText = vehicleType
@@ -122,9 +123,9 @@ function LanePopupCard({
   return (
     <div className="p-4 flex flex-col gap-3 text-[var(--pe-ink)]">
       <div className="flex flex-col gap-0.5 pr-4">
-        <h3 className="text-title-md leading-snug text-[var(--pe-ink)]">{lane.name}</h3>
+        <h3 className="text-title-md leading-snug text-[var(--pe-ink)]">{getLaneName(lane, locale)}</h3>
         <p className="text-label-sm text-[var(--pe-ink-muted)]">
-          {lane.area} · {lane.walkMinutes} min walk · {rateText}
+          {getAreaLabel(lane.area, locale)} · {t('common.minWalk', { min: lane.walkMinutes })} · {rateText}
         </p>
       </div>
 
@@ -138,19 +139,19 @@ function LanePopupCard({
           }`}
         >
           <ShieldCheck className="w-3 h-3" aria-hidden="true" />
-          {lane.isLegalToday ? 'Legal today' : 'Restricted'}
+          {lane.isLegalToday ? t('map.legalToday') : t('map.restricted')}
         </span>
       </div>
 
       <div className="border-t border-[var(--pe-border)] pt-2.5 flex flex-col gap-1 text-label-sm">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[var(--pe-ink-muted)]">Available</span>
+          <span className="text-[var(--pe-ink-muted)]">{t('map.available')}</span>
           <span className="text-[var(--pe-ink)] tabular-nums font-semibold">{popupFreeText}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[var(--pe-ink-muted)]">Confidence</span>
+          <span className="text-[var(--pe-ink-muted)]">{t('map.confidence')}</span>
           <span className="text-[var(--pe-ink)] tabular-nums">
-            {lane.confidence}% · {lane.minutesSinceUpdate}m ago
+            {lane.confidence}% · {t('common.ago', { min: lane.minutesSinceUpdate })}
           </span>
         </div>
       </div>
@@ -174,7 +175,7 @@ function LanePopupCard({
             className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] whitespace-nowrap"
           >
             <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Maps</span>
+            <span>{t('common.maps')}</span>
           </a>
           <button
             type="button"
@@ -183,7 +184,7 @@ function LanePopupCard({
             className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
-            <span>Check in</span>
+            <span>{t('common.checkIn')}</span>
           </button>
         </div>
       </div>
@@ -206,7 +207,7 @@ export function NagpurMap({
   onReserveLane,
   compact = false,
 }: NagpurMapProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [activeJump, setActiveJump] = useState<AreaId>('Sitabuldi');
   const [flyTarget, setFlyTarget] = useState<{ center: [number, number]; zoom: number } | null>(null);
   const lastFocusLaneRef = useRef<string | null>(null);
@@ -277,7 +278,7 @@ export function NagpurMap({
                     : 'text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
                 }`}
               >
-                {AREA_CENTERS[area].label}
+                {getAreaLabel(area, locale)}
               </button>
             );
           })}
@@ -317,7 +318,7 @@ export function NagpurMap({
         {userLocation && (
           <Marker position={userLocation} icon={userIcon}>
             <Popup>
-              <div className="p-3 text-label-sm font-semibold text-[#172b2a]">Your current location</div>
+              <div className="p-3 text-label-sm font-semibold text-[#172b2a]">{t('map.yourLocation')}</div>
             </Popup>
           </Marker>
         )}
@@ -400,7 +401,7 @@ export function NagpurMap({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-1.5 rounded-full bg-[#f59e0b]" />
-            <span>Limited</span>
+            <span>{t('map.limited')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-1.5 rounded-full bg-[#dc2626]" />
@@ -408,7 +409,7 @@ export function NagpurMap({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3.5 h-0 border-t-2 border-dashed border-[#64748b]" />
-            <span>Rule Closed</span>
+            <span>{t('map.ruleClosed')}</span>
           </span>
         </div>
       </div>

@@ -15,6 +15,7 @@ import type { ComputedLane, DriverLocalBooking } from '../../../shared/types';
 import { formatDurationLabel } from '../../../shared/bookings';
 import { useGullyPass } from '../context/GullyPassContext';
 import { useI18n } from '../i18n';
+import { getLaneName } from '../i18n/locations';
 import { BookingStatusBadge } from './BookingStatusBadge';
 import { QrCodeDisplay } from './QrCodeDisplay';
 import { EmptyState } from './ui/EmptyState';
@@ -54,7 +55,7 @@ export function DriverBookingsSection({
 }) {
   const { state, myBookings, markBookingArrived, cancelBooking, completeBooking, payBookingPenalty } =
     useGullyPass();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [qrModalBooking, setQrModalBooking] = useState<DriverLocalBooking | null>(null);
   const [cancelTarget, setCancelTarget] = useState<DriverLocalBooking | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -93,7 +94,7 @@ export function DriverBookingsSection({
               {t('driver.myBookings')}
             </h2>
             <p className="text-[11px] text-[var(--pe-ink-muted)]">
-              Saved on this device — navigate to park or find your parked vehicle anytime
+              {t('driver.savedBookingsSub')}
             </p>
           </div>
         </div>
@@ -120,7 +121,7 @@ export function DriverBookingsSection({
       {myBookings.length === 0 ? (
         <EmptyState
           icon={<Ticket className="w-6 h-6" aria-hidden="true" />}
-          title="No reserved slots yet"
+          title={t('driver.noReservedTitle')}
           description={t('driver.noBookings')}
         />
       ) : (
@@ -137,7 +138,7 @@ export function DriverBookingsSection({
               bkg.status === 'COMPLETED';
             const navMode = isFindingVehicle ? 'walking' : 'driving';
             const navUrl = buildDirectionsUrl(lane, bkg.laneName, navMode);
-            const navLabel = isFindingVehicle ? 'Find Vehicle' : 'Navigate';
+            const navLabel = isFindingVehicle ? t('driver.findVehicle') : t('driver.navigate');
             const hasPenalty = bkg.penaltyStatus !== 'NONE' && bkg.penaltyInr > 0;
             const isBusy = busyId === bkg.id;
 
@@ -173,7 +174,7 @@ export function DriverBookingsSection({
                     </div>
                   </div>
                   <p className="text-body-md font-semibold text-[var(--pe-ink)]">
-                    {bkg.laneName}{' '}
+                    {getLaneName(lane, locale, bkg.laneName)}{' '}
                     <span className="font-mono text-label-sm font-medium text-[var(--pe-ink-muted)]">
                       · {bkg.vehicleReg} ({bkg.vehicleType})
                     </span>
@@ -187,7 +188,7 @@ export function DriverBookingsSection({
                       bkg.status === 'AWAITING_VERIFICATION' ||
                       bkg.status === 'APPROVED' ||
                       bkg.status === 'ACTIVE')
-                      ? ` · ${remainingMin}m left`
+                      ? ` · ${t('common.left', { min: remainingMin })}`
                       : ''}
                   </p>
                   {hasPenalty && bkg.penaltyReason && (
@@ -203,7 +204,7 @@ export function DriverBookingsSection({
                     className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
                   >
                     <QrCode className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-                    <span>Show QR</span>
+                    <span>{t('driver.showQr')}</span>
                   </button>
 
                   <a
@@ -335,7 +336,7 @@ export function DriverBookingsSection({
                     {qrModalBooking.id}
                   </h3>
                   <p className="text-label-sm text-[var(--pe-ink-muted)]">
-                    {qrModalBooking.laneName}
+                    {getLaneName(modalLane, locale, qrModalBooking.laneName)}
                   </p>
                 </div>
                 <button
@@ -364,7 +365,7 @@ export function DriverBookingsSection({
                     <Navigation className="w-4 h-4 shrink-0" aria-hidden="true" />
                   )}
                   <span>
-                    {modalIsWalking ? 'Walk to Parked Vehicle' : 'Navigate to Parking'}
+                    {modalIsWalking ? t('driver.walkToVehicle') : t('driver.navigateToParking')}
                   </span>
                   <ExternalLink className="w-3.5 h-3.5 opacity-80 shrink-0" aria-hidden="true" />
                 </a>
@@ -381,8 +382,8 @@ export function DriverBookingsSection({
                   )}
                   <span>
                     {copiedId === qrModalBooking.id
-                      ? 'Token copied'
-                      : `Copy token: ${qrModalBooking.qrToken.slice(0, 12)}...`}
+                      ? t('driver.tokenCopied')
+                      : `${t('driver.copyToken')}: ${qrModalBooking.qrToken.slice(0, 12)}...`}
                   </span>
                 </button>
 
@@ -398,14 +399,14 @@ export function DriverBookingsSection({
       {/* Cancel Confirmation Dialog */}
       <ConfirmDialog
         open={Boolean(cancelTarget)}
-        title="Cancel this reservation?"
+        title={t('driver.cancelTitle')}
         description={
           cancelTarget
-            ? `Your booking ${cancelTarget.id} at ${cancelTarget.laneName} will be cancelled and the slot released immediately.`
+            ? t('driver.cancelDesc', { id: cancelTarget.id, lane: cancelTarget.laneName })
             : ''
         }
-        confirmLabel="Yes, Cancel Booking"
-        cancelLabel="Keep Booking"
+        confirmLabel={t('driver.cancelConfirm')}
+        cancelLabel={t('driver.keepBooking')}
         tone="danger"
         busy={Boolean(cancelTarget && busyId === cancelTarget.id)}
         onCancel={() => setCancelTarget(null)}

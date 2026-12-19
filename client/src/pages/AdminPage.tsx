@@ -31,6 +31,7 @@ import { AREA_CENTERS } from '../../../shared/types';
 import { useGullyPass } from '../context/GullyPassContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { useI18n } from '../i18n';
+import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { NagpurMap } from '../components/NagpurMap';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -103,7 +104,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
     fetchAdminAuditLogs,
     fetchParkingRecords,
   } = useGullyPass();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { maybeAutoOpen, openTour } = useOnboarding();
 
   // Admin auth form state
@@ -749,10 +750,10 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                         className="cursor-pointer hover:bg-light-surface-container-low/70 transition-colors"
                       >
                         <td className="py-2.5 pr-3 text-label-md text-light-on-surface whitespace-nowrap">
-                          {lane.name}
+                          {getLaneName(lane, locale)}
                         </td>
                         <td className="py-2.5 pr-3 text-body-md text-light-on-surface-variant whitespace-nowrap">
-                          {lane.area}
+                          {getAreaLabel(lane.area, locale)}
                         </td>
                         <td className="py-2.5 pr-3 text-label-sm text-light-on-surface-variant whitespace-nowrap">
                           {lane.rule === 'all_days'

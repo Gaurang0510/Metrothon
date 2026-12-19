@@ -30,6 +30,7 @@ import { useGullyPass } from '../context/GullyPassContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { usePermissions } from '../context/PermissionsContext';
 import { useI18n } from '../i18n';
+import { getAreaLabel, getLaneLandmark, getLaneName } from '../i18n/locations';
 import { NagpurMap } from '../components/NagpurMap';
 import { ReserveSlotModal } from '../components/ReserveSlotModal';
 import { DriverBookingsSection } from '../components/DriverBookingsSection';
@@ -93,7 +94,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     stopWatchingLocation,
     openPermissionsDrawer,
   } = usePermissions();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const [selectedArea, setSelectedArea] = useState<'ALL' | AreaId>('ALL');
   const [vehicleType, setVehicleType] = useState<VehicleType>('2W');
@@ -325,7 +326,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           </span>
           <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-card text-[12px] font-semibold text-[var(--pe-ink)] shrink-0">
             <ShieldCheck className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-            <span>{state.effectiveParity} Day</span>
+            <span>{t('nav.dayBadge', { parity: t(`parity.${state.effectiveParity}`) })}</span>
           </span>
           <span className="inline-flex items-center px-3 py-1.5 rounded-full glass-card font-mono text-[12px] font-semibold text-[var(--pe-ink)] shrink-0">
             {tariffShort}
@@ -337,7 +338,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#10b981] text-[#062118] text-[12px] font-bold shrink-0 disabled:opacity-60"
           >
             <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{locating ? 'Finding...' : 'Nearest'}</span>
+            <span>{locating ? t('driver.locating') : t('driver.nearest')}</span>
           </button>
           <button
             type="button"
@@ -345,7 +346,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-pill text-[12px] font-semibold text-[var(--pe-ink)] shrink-0"
           >
             <Settings2 className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-            <span>Permissions</span>
+            <span>{t('driver.permissions')}</span>
           </button>
           <button
             type="button"
@@ -353,7 +354,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-pill text-[12px] font-semibold text-[var(--pe-ink)] shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-            <span>Guide</span>
+            <span>{t('common.guide')}</span>
           </button>
         </div>
       )}
@@ -365,9 +366,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             <BentoCard
               span="sm"
               accent="emerald"
-              eyebrow="Live Availability"
-              title={`${openLaneCount} legal lanes open`}
-              description={`Updated in real time via Captain reports & driver check-ins`}
+              eyebrow={t('driver.liveAvail')}
+              title={t('driver.lanesOpen', { count: openLaneCount })}
+              description={t('driver.bentoAvailSub')}
               icon={<ParkingSquare className="w-4 h-4" aria-hidden="true" />}
               header={
                 <div className="flex items-baseline gap-2">
@@ -375,7 +376,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     {totalLegalFree}
                   </span>
                   <span className="text-label-md text-[#10b981] font-semibold">
-                    {vehicleType} spots free
+                    {t('driver.spotsFree', { vehicle: vehicleType })}
                   </span>
                 </div>
               }
@@ -383,12 +384,12 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             <BentoCard
               span="sm"
               accent={recommended ? 'neutral' : 'amber'}
-              eyebrow={recommended ? 'Top Recommended' : 'Rule Notice'}
-              title={recommended ? recommended.name : 'No open legal lanes'}
+              eyebrow={recommended ? t('driver.topRec') : t('driver.ruleNotice')}
+              title={recommended ? getLaneName(recommended, locale) : t('driver.noOpenLegal')}
               description={
                 recommended
-                  ? `${recommended.area} · ${recommended.walkMinutes} min walk · ${recommended.confidence}% confidence`
-                  : 'Switch area or vehicle type to check nearby pockets'
+                  ? `${getAreaLabel(recommended.area, locale)} · ${t('common.minWalk', { min: recommended.walkMinutes })} · ${recommended.confidence}%`
+                  : t('driver.switchAreaHint')
               }
               icon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
               header={
@@ -397,7 +398,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     <span className="font-mono text-2xl font-bold text-[#10b981] tabular-nums">
                       {vehicleType === '2W' ? recommended.free2W : recommended.free4W}
                     </span>
-                    <span className="text-label-sm text-[var(--pe-ink-muted)]">free now</span>
+                    <span className="text-label-sm text-[var(--pe-ink-muted)]">{t('driver.freeNow')}</span>
                   </div>
                 ) : undefined
               }
@@ -413,9 +414,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             <BentoCard
               span="sm"
               accent="neutral"
-              eyebrow="Today's Rule & Tariff"
-              title={`${state.effectiveParity} Day Active`}
-              description={`2W ₹10/hr · 4W ₹30/hr · 5-min grace period`}
+              eyebrow={t('driver.todayRuleTitle')}
+              title={t('nav.dayBadge', { parity: t(`parity.${state.effectiveParity}`) })}
+              description={t('driver.tariffSub')}
               icon={<ShieldCheck className="w-4 h-4" aria-hidden="true" />}
               header={
                 <div className="flex items-baseline gap-2">
@@ -423,7 +424,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     {tariffShort}
                   </span>
                   <span className="text-label-sm text-[var(--pe-ink-muted)]">
-                    {vehicleType} rate
+                    {t('driver.rateLabel', { vehicle: vehicleType })}
                   </span>
                 </div>
               }
@@ -438,12 +439,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           <div className="hidden md:flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h1 className="text-headline-lg text-[var(--pe-ink)]">
-                Find legal parking in Nagpur
+                {t('driver.heroTitle')}
               </h1>
               <p className="text-body-md text-[var(--pe-ink-muted)]">
-                <strong className="text-[#10b981] tabular-nums">{totalLegalFree}</strong>{' '}
-                {vehicleType} spots open across{' '}
-                <strong className="text-[var(--pe-ink)] tabular-nums">{openLaneCount}</strong> legal lanes ·{' '}
+                {t('driver.spotsOpenSummary', { free: totalLegalFree, vehicle: vehicleType, lanes: openLaneCount })} ·{' '}
                 <span className="font-mono font-semibold text-[var(--pe-ink)]">{tariffText}</span>
               </p>
             </div>
@@ -462,7 +461,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-                <span>Quick Tour</span>
+                <span>{t('driver.quickTour')}</span>
               </button>
             </div>
           </div>
@@ -482,7 +481,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => window.setTimeout(() => setSearchFocused(false), 160)}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search area, landmark, or lane (e.g. Variety Square, Sadar)..."
+                placeholder={t('driver.searchPlaceholder')}
                 aria-label="Search parking by area, landmark, or lane name"
                 className="w-full pl-11 pr-9 py-2.5 rounded-full glass-input text-body-md"
               />
@@ -502,7 +501,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   {recentSearches.length > 0 && (
                     <div>
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--pe-ink-muted)] px-2 pb-1">
-                        Recent
+                        {t('driver.recent')}
                       </p>
                       <div className="flex flex-wrap gap-1.5 px-1">
                         {recentSearches.map((item) => (
@@ -524,7 +523,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   )}
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--pe-ink-muted)] px-2 pb-1">
-                      Popular in Nagpur
+                      {t('driver.popular')}
                     </p>
                     <div className="flex flex-wrap gap-1.5 px-1">
                       {quickSuggestions.map((term) => (
@@ -557,7 +556,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-50 whitespace-nowrap transition-colors shrink-0"
               >
                 <LocateFixed className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">{locating ? 'Locating...' : 'Find Nearest'}</span>
+                <span className="hidden sm:inline">{locating ? t('driver.locating') : t('driver.findNearest')}</span>
               </button>
 
               {locationPermission === 'granted' && (
@@ -572,7 +571,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     }`}
                 >
                   <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{watchingLocation ? 'Live GPS' : 'Track Me'}</span>
+                  <span>{watchingLocation ? t('driver.liveGps') : t('driver.trackMe')}</span>
                 </button>
               )}
 
@@ -625,7 +624,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 className="md:hidden inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] shrink-0"
               >
                 <SlidersHorizontal className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
-                <span>Filter</span>
+                <span>{t('driver.filter')}</span>
                 {activeFilters.length > 0 && (
                   <span className="min-w-[18px] h-[18px] rounded-full bg-[#10b981] text-[#062118] text-[10px] font-bold flex items-center justify-center px-1 tabular-nums">
                     {activeFilters.length}
@@ -715,7 +714,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                         : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
                         }`}
                     >
-                      {area === 'ALL' ? 'All Areas' : area}
+                      {area === 'ALL' ? t('driver.allAreas') : getAreaLabel(area, locale)}
                     </button>
                   );
                 })}
@@ -731,7 +730,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
                     }`}
                 >
-                  Legal Today
+                  {t('driver.legalToday')}
                 </button>
                 <button
                   type="button"
@@ -742,14 +741,14 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
                     }`}
                 >
-                  Open Only
+                  {t('driver.openOnly')}
                 </button>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               <label htmlFor="driver-sort-select" className="text-label-sm text-[var(--pe-ink-muted)] hidden sm:inline">
-                Sort
+                {t('driver.sort')}
               </label>
               <select
                 id="driver-sort-select"
@@ -757,10 +756,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 className="glass-input rounded-full px-3.5 py-1.5 text-label-sm font-semibold cursor-pointer"
               >
-                <option value="RECOMMENDED">Recommended</option>
-                <option value="NEAREST">Nearest</option>
-                <option value="MOST_FREE">Most Available</option>
-                <option value="CONFIDENCE">Highest Confidence</option>
+                <option value="RECOMMENDED">{t('driver.sortRecommended')}</option>
+                <option value="NEAREST">{t('driver.sortNearest')}</option>
+                <option value="MOST_FREE">{t('driver.sortMostFree')}</option>
+                <option value="CONFIDENCE">{t('driver.sortConfidence')}</option>
               </select>
             </div>
           </div>
@@ -784,7 +783,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-semibold text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]"
               >
                 <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                <span>Reset Filters</span>
+                <span>{t('driver.resetFilters')}</span>
               </button>
             </div>
           )}
@@ -841,7 +840,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <p className="text-label-sm text-[#10b981] font-semibold">
                 {t('driver.activePass')} · {myCheckIn.vehicleType} · {t('driver.autoRelease')}
               </p>
-              <h2 className="text-title-lg text-[var(--pe-ink)] truncate">{myCheckIn.laneName}</h2>
+              <h2 className="text-title-lg text-[var(--pe-ink)] truncate">
+                {getLaneName(state.lanes.find((l) => l.id === myCheckIn.laneId), locale, myCheckIn.laneName)}
+              </h2>
             </div>
           </div>
 
@@ -863,7 +864,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-label-sm glass-cta"
                   >
                     <Footprints className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Find Vehicle</span>
+                    <span>{t('driver.findVehicle')}</span>
                   </a>
                   <button
                     type="button"
@@ -906,13 +907,13 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             >
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#10b981]">
                 <Sparkles className="w-3 h-3" aria-hidden="true" />
-                Best {vehicleType} Match · Tap for details
+                {t('driver.bestMatchTap', { vehicle: vehicleType })}
               </span>
               <h2 className="text-title-md text-[var(--pe-ink)] truncate mt-0.5">
-                {recommended.name}
+                {getLaneName(recommended, locale)}
               </h2>
               <p className="text-[12px] text-[var(--pe-ink-muted)] truncate tabular-nums">
-                {recommended.area} · {recommended.walkMinutes}m walk · {recommended.confidence}% conf
+                {getAreaLabel(recommended.area, locale)} · {recommended.walkMinutes}m · {recommended.confidence}%
               </p>
             </button>
             <div className="text-right shrink-0">
@@ -939,7 +940,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)]"
             >
               <ExternalLink className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
-              <span>Directions</span>
+              <span>{t('common.directions')}</span>
             </a>
           </div>
         </section>
@@ -961,7 +962,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               }`}
           >
             <MapIcon className="w-4 h-4" aria-hidden="true" />
-            <span>Map View</span>
+            <span>{t('driver.mapView')}</span>
           </button>
           <button
             type="button"
@@ -972,7 +973,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               }`}
           >
             <List className="w-4 h-4" aria-hidden="true" />
-            <span>List ({filteredLanes.length})</span>
+            <span>{t('driver.listView', { count: filteredLanes.length })}</span>
           </button>
         </div>
       )}
@@ -995,15 +996,15 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             <div className="glass-card rounded-[24px]">
               <EmptyState
                 icon={<Search className="w-6 h-6" aria-hidden="true" />}
-                title="No matching parking lanes"
-                description="Try clearing a filter, switching vehicle type, or searching another Nagpur area."
+                title={t('driver.noMatchTitle')}
+                description={t('driver.noMatchDesc')}
                 action={
                   <button
                     type="button"
                     onClick={resetFilters}
                     className="px-5 py-2.5 text-label-md glass-cta"
                   >
-                    Reset Filters
+                    {t('driver.resetFilters')}
                   </button>
                 }
               />
@@ -1018,10 +1019,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               const canCheckIn = lane.isLegalToday && lane.status !== 'RED' && freeCount > 0;
               const ruleTag =
                 lane.rule === 'all_days'
-                  ? 'ALL DAYS'
+                  ? t('driver.ruleAllDays')
                   : lane.rule === 'even_only'
-                    ? 'EVEN ONLY'
-                    : 'ODD ONLY';
+                    ? t('driver.ruleEvenOnly')
+                    : t('driver.ruleOddOnly');
 
               return (
                 <article
@@ -1041,16 +1042,16 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                         {isBest && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#10b981]/20 border border-[#10b981]/40 text-[11px] font-semibold text-[#10b981]">
                             <Sparkles className="w-3 h-3" aria-hidden="true" />
-                            Best Match
+                            {t('driver.bestMatch')}
                           </span>
                         )}
                         <LaneStatusPill status={lane.status} compact />
                       </div>
                       <h2 className="text-title-lg text-[var(--pe-ink)] leading-snug">
-                        {lane.name}
+                        {getLaneName(lane, locale)}
                       </h2>
                       <p className="text-label-sm text-[var(--pe-ink-muted)] mt-0.5 truncate">
-                        {lane.area} · {lane.landmark}
+                        {getAreaLabel(lane.area, locale)} · {getLaneLandmark(lane, locale)}
                       </p>
                     </div>
 
@@ -1066,14 +1067,14 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
                         {lane.status === 'DISABLED' ? '—' : `${freeCount}/${capCount}`}
                       </span>
-                      <span className="text-[10px] text-[var(--pe-ink-muted)]">Open</span>
+                      <span className="text-[10px] text-[var(--pe-ink-muted)]">{t('driver.metricOpen')}</span>
                     </div>
                     <div className="flex flex-col items-center gap-0.5">
                       <Footprints className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
                       <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
                         {lane.walkMinutes}m
                       </span>
-                      <span className="text-[10px] text-[var(--pe-ink-muted)]">Walk</span>
+                      <span className="text-[10px] text-[var(--pe-ink-muted)]">{t('driver.metricWalk')}</span>
                     </div>
                     <div className="flex flex-col items-center gap-0.5">
                       <IndianRupee className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
@@ -1088,7 +1089,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                         {lane.confidence}%
                       </span>
                       <span className="text-[10px] text-[var(--pe-ink-muted)]">
-                        {lane.minutesSinceUpdate}m ago
+                        {t('common.ago', { min: lane.minutesSinceUpdate })}
                       </span>
                     </div>
                   </div>
@@ -1143,7 +1144,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       aria-label={`View details for ${lane.name}`}
                       className="px-3.5 py-2.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
                     >
-                      Details
+                      {t('common.details')}
                     </button>
 
                     <button
@@ -1227,8 +1228,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       <Drawer
         open={Boolean(detailLane)}
         onClose={() => setDetailLane(null)}
-        title={detailLane?.name ?? ''}
-        subtitle={detailLane ? `${detailLane.area} · ${detailLane.landmark}` : ''}
+        title={detailLane ? getLaneName(detailLane, locale) : ''}
+        subtitle={detailLane ? `${getAreaLabel(detailLane.area, locale)} · ${getLaneLandmark(detailLane, locale)}` : ''}
         footer={
           detailLane ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -1253,7 +1254,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
               >
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                <span>Directions</span>
+                <span>{t('common.directions')}</span>
               </a>
             </div>
           ) : undefined
@@ -1268,20 +1269,20 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <div className="flex flex-wrap items-center gap-2">
                 <LaneStatusPill status={detailLane.status} />
                 <span className="px-2.5 py-1 rounded-full glass-inset font-mono text-[11px] font-bold text-[var(--pe-ink)]">
-                  {detailLane.isLegalToday ? 'Legal Today' : 'Restricted Today'}
+                  {detailLane.isLegalToday ? t('driver.legalToday') : t('driver.restrictedToday')}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="glass-inset rounded-2xl p-3.5">
-                  <span className="text-[11px] text-[var(--pe-ink-muted)]">Two-Wheeler (2W)</span>
+                  <span className="text-[11px] text-[var(--pe-ink-muted)]">{t('driver.twoWheeler')}</span>
                   <p className="font-mono text-xl font-bold text-[#10b981] tabular-nums mt-0.5">
                     {detailLane.free2W} / {detailLane.capacity2W}
                   </p>
                   <span className="text-[11px] text-[var(--pe-ink-muted)]">₹10/hr · ₹5 / 30m</span>
                 </div>
                 <div className="glass-inset rounded-2xl p-3.5">
-                  <span className="text-[11px] text-[var(--pe-ink-muted)]">Four-Wheeler (4W)</span>
+                  <span className="text-[11px] text-[var(--pe-ink-muted)]">{t('driver.fourWheeler')}</span>
                   <p className="font-mono text-xl font-bold text-[#10b981] tabular-nums mt-0.5">
                     {detailLane.free4W} / {detailLane.capacity4W}
                   </p>
@@ -1291,9 +1292,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-label-sm">
-                  <span className="text-[var(--pe-ink-muted)]">Live {vehicleType} Occupancy</span>
+                  <span className="text-[var(--pe-ink-muted)]">{t('driver.liveOccupancy', { vehicle: vehicleType })}</span>
                   <span className="font-mono font-semibold text-[var(--pe-ink)] tabular-nums">
-                    {dFree} of {dCap} free
+                    {t('driver.ofFree', { free: dFree, cap: dCap })}
                   </span>
                 </div>
                 <OccupancyBar free={dFree} capacity={dCap} status={detailLane.status} />
@@ -1304,7 +1305,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 <Footprints className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
                 <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
                 <span className="font-mono font-semibold text-[var(--pe-ink)] tabular-nums">
-                  {formatDistance(dDist)} · {detailLane.walkMinutes} min walk
+                  {formatDistance(dDist)} · {t('common.minWalk', { min: detailLane.walkMinutes })}
                 </span>
                 <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
                 <ParkingSquare className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
@@ -1313,24 +1314,26 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               {/* Odd / Even Rules */}
               <div className="glass-inset rounded-2xl p-4 flex flex-col gap-2 text-label-sm">
                 <h3 className="text-label-md font-semibold text-[var(--pe-ink)]">
-                  Alternate-Day Parking Rules
+                  {t('driver.altDayRules')}
                 </h3>
                 <p className="text-[var(--pe-ink-muted)]">
-                  <strong className="text-[var(--pe-ink)]">Even dates:</strong> {detailLane.evenRuleText}
+                  <strong className="text-[var(--pe-ink)]">{t('driver.evenDates')}:</strong>{' '}
+                  {locale === 'en' ? detailLane.evenRuleText : detailLane.evenRuleMr}
                 </p>
                 <p className="text-[var(--pe-ink-muted)]">
-                  <strong className="text-[var(--pe-ink)]">Odd dates:</strong> {detailLane.oddRuleText}
+                  <strong className="text-[var(--pe-ink)]">{t('driver.oddDates')}:</strong>{' '}
+                  {locale === 'en' ? detailLane.oddRuleText : detailLane.oddRuleMr}
                 </p>
               </div>
 
               <div className="glass-inset rounded-2xl p-4 flex flex-col gap-1 text-label-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-[var(--pe-ink-muted)]">Signal Confidence</span>
+                  <span className="text-[var(--pe-ink-muted)]">{t('driver.signalConfidence')}</span>
                   <span className="font-mono font-bold text-[var(--pe-ink)]">{detailLane.confidence}%</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[var(--pe-ink-muted)]">Last Captain Update</span>
-                  <span className="font-mono text-[var(--pe-ink)]">{detailLane.minutesSinceUpdate} min ago</span>
+                  <span className="text-[var(--pe-ink-muted)]">{t('driver.lastCaptainUpdate')}</span>
+                  <span className="font-mono text-[var(--pe-ink)]">{t('common.ago', { min: detailLane.minutesSinceUpdate })}</span>
                 </div>
                 {detailLane.lastCaptainNote && (
                   <p className="mt-1 pt-2 border-t border-[var(--pe-border)] text-[var(--pe-ink-soft)] italic">
@@ -1361,8 +1364,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         open={filterDrawerOpen}
         onClose={() => setFilterDrawerOpen(false)}
         side="bottom"
-        title="Filter & Sort Parking"
-        subtitle={`${filteredLanes.length} lanes match your selection`}
+        title={t('driver.filterDrawerTitle')}
+        subtitle={t('driver.filterDrawerSub', { count: filteredLanes.length })}
         footer={
           <div className="flex items-center gap-2.5 pb-safe">
             <button
@@ -1370,21 +1373,21 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               onClick={resetFilters}
               className="min-h-[44px] px-4 rounded-full glass-pill text-label-md font-semibold text-[var(--pe-ink)]"
             >
-              Reset
+              {t('common.reset')}
             </button>
             <button
               type="button"
               onClick={() => setFilterDrawerOpen(false)}
               className="flex-1 min-h-[44px] text-label-md glass-cta"
             >
-              Show {filteredLanes.length} Lanes
+              {t('driver.showLanes', { count: filteredLanes.length })}
             </button>
           </div>
         }
       >
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
-            <span className="text-label-sm font-semibold text-[var(--pe-ink)]">Area</span>
+            <span className="text-label-sm font-semibold text-[var(--pe-ink)]">{t('driver.area')}</span>
             <div className="grid grid-cols-2 gap-2">
               {(['ALL', 'Sitabuldi', 'Dharampeth', 'Sadar'] as const).map((area) => {
                 const active = selectedArea === area;
@@ -1398,7 +1401,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       : 'glass-inset text-[var(--pe-ink)]'
                       }`}
                   >
-                    {area === 'ALL' ? 'All Areas' : area}
+                    {area === 'ALL' ? t('driver.allAreas') : getAreaLabel(area, locale)}
                   </button>
                 );
               })}
@@ -1406,7 +1409,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-label-sm font-semibold text-[var(--pe-ink)]">Availability Rules</span>
+            <span className="text-label-sm font-semibold text-[var(--pe-ink)]">{t('driver.availRules')}</span>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -1435,7 +1438,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
           <div className="flex flex-col gap-2">
             <label htmlFor="mobile-sort-select" className="text-label-sm font-semibold text-[var(--pe-ink)]">
-              Sort By
+              {t('driver.sortBy')}
             </label>
             <select
               id="mobile-sort-select"
@@ -1443,10 +1446,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               className="min-h-[46px] glass-input rounded-2xl px-4 text-body-md font-semibold"
             >
-              <option value="RECOMMENDED">Recommended</option>
-              <option value="NEAREST">Nearest to Me</option>
-              <option value="MOST_FREE">Most Available</option>
-              <option value="CONFIDENCE">Highest Confidence</option>
+              <option value="RECOMMENDED">{t('driver.sortRecommended')}</option>
+              <option value="NEAREST">{t('driver.sortNearestMe')}</option>
+              <option value="MOST_FREE">{t('driver.sortMostFree')}</option>
+              <option value="CONFIDENCE">{t('driver.sortConfidence')}</option>
             </select>
           </div>
         </div>
@@ -1454,14 +1457,12 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
       <ConfirmDialog
         open={confirmCheckOutOpen}
-        title="Release your active parking spot?"
+        title={t('driver.checkoutTitle')}
         description={
-          myCheckIn
-            ? `Checking out from ${myCheckIn.laneName} immediately frees your spot for other drivers.`
-            : ''
+          myCheckIn ? t('driver.checkoutDesc', { lane: myCheckIn.laneName }) : ''
         }
-        confirmLabel="Check Out Now"
-        cancelLabel="Stay Checked In"
+        confirmLabel={t('driver.checkoutConfirm')}
+        cancelLabel={t('driver.stayCheckedIn')}
         tone="primary"
         onCancel={() => setConfirmCheckOutOpen(false)}
         onConfirm={async () => {

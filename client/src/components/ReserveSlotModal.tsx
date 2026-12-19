@@ -19,6 +19,7 @@ import {
 import { useGullyPass } from '../context/GullyPassContext';
 import type { AvailabilityResult } from '../context/GullyPassContext';
 import { useI18n } from '../i18n';
+import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { QrCodeDisplay } from './QrCodeDisplay';
 import { BookingStatusBadge } from './BookingStatusBadge';
 import { Calendar } from './ui/Calendar';
@@ -57,7 +58,7 @@ function formatDateTime(ts: number): string {
 
 export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveSlotModalProps) {
   const { checkBookingAvailability, createBooking } = useGullyPass();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const defaultStart = useMemo(() => {
     const d = new Date();
@@ -201,7 +202,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
               {confirmed ? t('booking.confirmedTitle') : t('booking.title')}
             </h2>
             <p className="text-label-sm text-[var(--pe-ink-muted)]">
-              {lane.name} · {lane.area}
+              {getLaneName(lane, locale)} · {getAreaLabel(lane.area, locale)}
             </p>
           </div>
           <button
@@ -222,9 +223,9 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
               if (!confirmed && idx === 0) setStep('SLOT');
             }}
             steps={[
-              { id: 'slot', label: 'Slot & Date', description: 'Pick time' },
-              { id: 'details', label: 'Details', description: 'Price & info' },
-              { id: 'ticket', label: 'QR Pass', description: 'Ready' },
+              { id: 'slot', label: t('booking.stepSlot'), description: t('booking.stepSlotSub') },
+              { id: 'details', label: t('booking.stepDetails'), description: t('booking.stepDetailsSub') },
+              { id: 'ticket', label: t('booking.stepTicket'), description: t('booking.stepTicketSub') },
             ]}
           />
         </div>
@@ -252,7 +253,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                   </p>
                 </div>
                 <div>
-                  <span className="text-[#64748b]">Total Paid (Demo)</span>
+                  <span className="text-[#64748b]">{t('booking.totalPaidDemo')}</span>
                   <p className="font-mono text-[#087f5b] font-semibold mt-0.5">
                     ₹{confirmed.amountInr} · {confirmed.paymentStatus}
                   </p>
@@ -279,14 +280,14 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                   className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-[#e5eae7] bg-white text-label-md text-[#172b2a] hover:bg-[#f2f6f3]"
                 >
                   <ExternalLink className="w-4 h-4 text-[#087f5b]" aria-hidden="true" />
-                  <span>Directions</span>
+                  <span>{t('common.directions')}</span>
                 </a>
                 <button
                   type="button"
                   onClick={onClose}
                   className="py-2.5 rounded-xl bg-[#087f5b] text-white text-label-md hover:bg-[#06694b]"
                 >
-                  Done
+                  {t('common.done')}
                 </button>
               </div>
             </div>
@@ -296,7 +297,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                 <>
                   {/* Vehicle type */}
                   <div className="flex flex-col gap-1.5">
-                    <span className="text-label-sm font-semibold text-[#172b2a]">Vehicle Type</span>
+                    <span className="text-label-sm font-semibold text-[#172b2a]">{t('booking.vehicleType')}</span>
                     <div className="grid grid-cols-2 gap-2.5">
                       {(['2W', '4W'] as VehicleType[]).map((vt) => {
                         const active = vehicleType === vt;
@@ -317,7 +318,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                               ) : (
                                 <Car className="w-4 h-4" aria-hidden="true" />
                               )}
-                              <span>{vt === '2W' ? 'Two-Wheeler' : 'Four-Wheeler'}</span>
+                              <span>{vt === '2W' ? t('booking.twoWheeler') : t('booking.fourWheeler')}</span>
                             </span>
                             <span className="font-mono text-label-sm font-bold">
                               {vt === '2W' ? '₹10/hr' : '₹30/hr'}
@@ -371,7 +372,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                           { id: '30', label: '30 min' },
                           { id: '60', label: '1 hr' },
                           { id: '120', label: '2 hrs' },
-                          { id: 'CUSTOM', label: 'Custom' },
+                          { id: 'CUSTOM', label: t('booking.custom') },
                         ] as const
                       ).map((opt) => (
                         <button
@@ -449,7 +450,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
 
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#e5eae7]">
                     <div>
-                      <span className="text-[11px] text-[#64748b] block">Total payable</span>
+                      <span className="text-[11px] text-[#64748b] block">{t('booking.totalPayable')}</span>
                       <span className="font-mono text-title-lg font-bold text-[#102a2a] tabular-nums">
                         ₹{estimatedCharge}
                       </span>
@@ -468,7 +469,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                         onClick={() => setStep('DETAILS')}
                         className="px-6 py-2.5 text-label-md glass-cta disabled:opacity-45"
                       >
-                        Continue
+                        {t('booking.continue')}
                       </button>
                     </div>
                   </div>
@@ -557,7 +558,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                   <div className="rounded-xl bg-[#f7f9f7] border border-[#e5eae7] p-3.5 flex flex-col gap-2 text-label-sm">
                     <div className="flex items-center gap-1.5 text-[#172b2a] font-semibold">
                       <ShieldCheck className="w-4 h-4 text-[#087f5b]" aria-hidden="true" />
-                      <span>Price Breakdown</span>
+                      <span>{t('booking.priceBreakdown')}</span>
                     </div>
                     <div className="flex items-center justify-between text-[#475569]">
                       <span>
@@ -566,11 +567,11 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                       <span className="font-mono tabular-nums">₹{estimatedCharge}</span>
                     </div>
                     <div className="flex items-center justify-between text-[#475569]">
-                      <span>Platform fee & taxes</span>
+                      <span>{t('booking.platformFee')}</span>
                       <span className="font-mono">₹0</span>
                     </div>
                     <div className="border-t border-[#e5eae7] pt-2 flex items-center justify-between text-[#102a2a] font-bold text-label-md">
-                      <span>Total Payable</span>
+                      <span>{t('booking.totalPayable')}</span>
                       <span className="font-mono tabular-nums text-[#087f5b]">
                         ₹{estimatedCharge}
                       </span>
@@ -578,7 +579,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                     <div className="flex items-start gap-1.5 text-[11px] text-[#64748b] pt-1 border-t border-[#e5eae7]/70">
                       <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>
-                        Prepaid Demo Mode: confirmation marks this booking as paid without charging a card. {t('penalty.policyNote')}
+                        {t('booking.demoNotice')} {t('penalty.policyNote')}
                       </span>
                     </div>
                   </div>
@@ -606,7 +607,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                       disabled={submitting || (availability !== null && !availability.available)}
                       className="px-6 py-2.5 text-label-md glass-cta disabled:opacity-50"
                     >
-                      {submitting ? 'Confirming...' : `${t('booking.confirmBtn')} · ₹${estimatedCharge}`}
+                      {submitting ? t('booking.confirming') : `${t('booking.confirmBtn')} · ₹${estimatedCharge}`}
                     </button>
                   </div>
                 </>
