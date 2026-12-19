@@ -4,8 +4,6 @@ import type { Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth as getFirebaseAdminAuth } from 'firebase-admin/auth';
 import type {
   ActiveCheckIn,
   CaptainAvailability,
@@ -55,21 +53,46 @@ const ALLOWED_ORIGINS = new Set(
     .filter(Boolean)
 );
 
-// Initialize Firebase Admin solely for stateless ID token verification (no IAM needed)
-let firebaseAdminAuth: ReturnType<typeof getFirebaseAdminAuth> | null = null;
+let cachedFirebaseProjectId: string | null = null;
 try {
   const fbConfigPath = path.resolve(PROJECT_ROOT, 'firebase-applet-config.json');
   if (fs.existsSync(fbConfigPath)) {
     const fbConfig = JSON.parse(fs.readFileSync(fbConfigPath, 'utf-8')) as { projectId?: string };
     if (fbConfig.projectId && fbConfig.projectId !== 'remixed-project-id') {
-      const fbApp = getApps().length
-        ? getApp()
-        : initializeApp({ projectId: fbConfig.projectId });
-      firebaseAdminAuth = getFirebaseAdminAuth(fbApp);
+      cachedFirebaseProjectId = fbConfig.projectId;
     }
   }
 } catch (err) {
-  console.warn('[Firebase Admin] Token verifier unavailable:', err instanceof Error ? err.message : String(err));
+  console.warn('[Firebase] Config unavailable:', err instanceof Error ? err.message : String(err));
+}
+
+async function verifyFirebaseIdToken(idToken: string): Promise<{ phone_number?: string }> {
+  if (!cachedFirebaseProjectId) {
+    throw new Error('Firebase Auth verifier is not configured on this server.');
+  }
+  try {
+    const { getApp, getApps, initializeApp } = await import('firebase-admin/app');
+    const { getAuth } = await import('firebase-admin/auth');
+    const fbApp = getApps().length ? getApp() : initializeApp({ projectId: cachedFirebaseProjectId });
+    const decoded = await getAuth(fbApp).verifyIdToken(idToken);
+    return { phone_number: decoded.phone_number };
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code !== 'ERR_REQUIRE_ESM') {
+      throw err;
+    }
+    const { createRemoteJWKSet, jwtVerify } = await import('jose');
+    const jwks = createRemoteJWKSet(
+      new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
+    );
+    const { payload } = await jwtVerify(idToken, jwks, {
+      issuer: `https://securetoken.google.com/${cachedFirebaseProjectId}`,
+      audience: cachedFirebaseProjectId,
+    });
+    return {
+      phone_number: typeof payload.phone_number === 'string' ? payload.phone_number : undefined,
+    };
+  }
 }
 
 // Persisted live state & operational records live in Supabase Postgres (via GullyPassDB).
@@ -954,7 +977,7 @@ async function createApp(): Promise<express.Express> {
   app.post(
     '/api/captain/auth/firebase',
     asyncRoute(async (req: Request, res: Response) => {
-      if (!firebaseAdminAuth) {
+      if (!cachedFirebaseProjectId) {
         res.status(503).json({ error: 'Firebase Auth verifier is not configured on this server.' });
         return;
       }
@@ -964,7 +987,7 @@ async function createApp(): Promise<express.Express> {
         return;
       }
       try {
-        const decoded = await firebaseAdminAuth.verifyIdToken(idToken);
+        const decoded = await verifyFirebaseIdToken(idToken);
         const phone = decoded.phone_number ?? '';
         const mobile = normalizeMobile(phone);
         if (!/^[6-9]\d{9}$/.test(mobile)) {
