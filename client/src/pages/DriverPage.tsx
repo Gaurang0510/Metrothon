@@ -7,11 +7,13 @@ import {
   Clock,
   ExternalLink,
   Footprints,
+  IndianRupee,
   List,
   LocateFixed,
   LogOut,
   Map as MapIcon,
   MapPin,
+  ParkingSquare,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -32,6 +34,8 @@ import { LaneStatusPill, OccupancyBar } from '../components/ui/StatusPill';
 import { DriverSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { BentoCard, BentoGrid } from '../components/ui/BentoGrid';
+import { Drawer } from '../components/ui/Drawer';
 
 type SortOption = 'RECOMMENDED' | 'NEAREST' | 'MOST_FREE' | 'CONFIDENCE';
 
@@ -94,6 +98,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null);
   const [focusLaneId, setFocusLaneId] = useState<string | null>(null);
+  const [detailLane, setDetailLane] = useState<ComputedLane | null>(null);
   const [reserveTarget, setReserveTarget] = useState<{
     lane: ComputedLane;
     vehicleType: VehicleType;
@@ -163,7 +168,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       if (sortBy === 'CONFIDENCE') {
         return Number(b.isLegalToday) - Number(a.isLegalToday) || b.confidence - a.confidence;
       }
-      // RECOMMENDED: put recommended lane first, then legal & open spots
       if (recommended) {
         if (a.id === recommended.id) return -1;
         if (b.id === recommended.id) return 1;
@@ -181,7 +185,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       chips.push({ id: 'legal', label: 'Legal Today', onRemove: () => setLegalOnly(false) });
     }
     if (openOnly) {
-      chips.push({ id: 'open', label: 'Open Spots Only', onRemove: () => setOpenOnly(false) });
+      chips.push({ id: 'open', label: 'Open Only', onRemove: () => setOpenOnly(false) });
     }
     if (searchQuery.trim()) {
       chips.push({
@@ -251,7 +255,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
   if (!state) {
     return compact ? (
-      <div className="py-8 text-center text-body-md text-[#64748b]">{t('common.loading')}</div>
+      <div className="py-8 text-center text-body-md text-[var(--pe-ink-muted)]">{t('common.loading')}</div>
     ) : (
       <DriverSkeleton />
     );
@@ -265,6 +269,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     .filter((l) => l.isLegalToday)
     .reduce((sum, l) => sum + (vehicleType === '2W' ? l.free2W : l.free4W), 0);
   const tariffText = vehicleType === '2W' ? '₹10/hr' : '₹30/hr';
+  const tariffShort = vehicleType === '2W' ? '₹10/h' : '₹30/h';
 
   const quickSuggestions = ['Sitabuldi', 'Dharampeth', 'Sadar', 'Variety Square', 'Zenda Chowk'];
 
@@ -276,25 +281,97 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           : 'max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-5'
       }
     >
-      {/* Compact Hero / Discovery Header (full view) */}
+      {/* Live Nagpur Bento Pulse Strip (Aceternity-style asymmetric glass bento) */}
       {!compact && (
-        <section className="card-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+        <BentoGrid>
+          <BentoCard
+            span="sm"
+            accent="emerald"
+            eyebrow="Live Availability"
+            title={`${openLaneCount} legal lanes open`}
+            description={`Updated in real time via Captain reports & driver check-ins`}
+            icon={<ParkingSquare className="w-4 h-4" aria-hidden="true" />}
+            header={
+              <div className="flex items-baseline gap-2">
+                <span className="font-headline text-4xl font-extrabold text-[var(--pe-ink)] tabular-nums">
+                  {totalLegalFree}
+                </span>
+                <span className="text-label-md text-[#10b981] font-semibold">
+                  {vehicleType} spots free
+                </span>
+              </div>
+            }
+          />
+          <BentoCard
+            span="sm"
+            accent={recommended ? 'neutral' : 'amber'}
+            eyebrow={recommended ? 'Top Recommended' : 'Rule Notice'}
+            title={recommended ? recommended.name : 'No open legal lanes'}
+            description={
+              recommended
+                ? `${recommended.area} · ${recommended.walkMinutes} min walk · ${recommended.confidence}% confidence`
+                : 'Switch area or vehicle type to check nearby pockets'
+            }
+            icon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
+            header={
+              recommended ? (
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-2xl font-bold text-[#10b981] tabular-nums">
+                    {vehicleType === '2W' ? recommended.free2W : recommended.free4W}
+                  </span>
+                  <span className="text-label-sm text-[var(--pe-ink-muted)]">free now</span>
+                </div>
+              ) : undefined
+            }
+            onClick={
+              recommended
+                ? () => {
+                    setSelectedLaneId(recommended.id);
+                    setDetailLane(recommended);
+                  }
+                : undefined
+            }
+          />
+          <BentoCard
+            span="sm"
+            accent="neutral"
+            eyebrow="Today's Rule & Tariff"
+            title={`${state.effectiveParity} Day Active`}
+            description={`2W ₹10/hr · 4W ₹30/hr · 5-min grace period`}
+            icon={<ShieldCheck className="w-4 h-4" aria-hidden="true" />}
+            header={
+              <div className="flex items-baseline gap-2">
+                <span className="font-mono text-2xl font-bold text-[var(--pe-ink)]">
+                  {tariffShort}
+                </span>
+                <span className="text-label-sm text-[var(--pe-ink-muted)]">
+                  {vehicleType} rate
+                </span>
+              </div>
+            }
+          />
+        </BentoGrid>
+      )}
+
+      {/* Frosted Discovery Control Panel */}
+      {!compact && (
+        <section className="glass-card rounded-[26px] p-4 sm:p-6 flex flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <h1 className="text-headline-lg text-[#102a2a]">
+            <div className="flex flex-col gap-1">
+              <h1 className="text-headline-lg text-[var(--pe-ink)]">
                 Find legal parking in Nagpur
               </h1>
-              <p className="text-body-md text-[#64748b]">
-                <strong className="text-[#087f5b] tabular-nums">{totalLegalFree}</strong>{' '}
+              <p className="text-body-md text-[var(--pe-ink-muted)]">
+                <strong className="text-[#10b981] tabular-nums">{totalLegalFree}</strong>{' '}
                 {vehicleType} spots open across{' '}
-                <strong className="text-[#172b2a] tabular-nums">{openLaneCount}</strong> legal lanes ·{' '}
-                <span className="font-mono font-semibold text-[#172b2a]">{tariffText}</span>
+                <strong className="text-[var(--pe-ink)] tabular-nums">{openLaneCount}</strong> legal lanes ·{' '}
+                <span className="font-mono font-semibold text-[var(--pe-ink)]">{tariffText}</span>
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#e8f3ef] border border-[#cde3dc] text-[#0f3f32] text-label-sm font-semibold">
-                <ShieldCheck className="w-4 h-4 text-[#087f5b] shrink-0" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-inset text-[var(--pe-ink)] text-label-sm font-semibold">
+                <ShieldCheck className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
                 <span>
                   {t('driver.legalBadge', { parity: state.effectiveParity })}
                   {state.parityOverride !== 'AUTO' ? ` (${t('driver.adminOverride')})` : ''}
@@ -303,19 +380,19 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <button
                 type="button"
                 onClick={() => openTour('driver')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#e5eae7] text-label-sm font-semibold text-[#172b2a] hover:bg-[#f2f6f3] transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#087f5b]" aria-hidden="true" />
+                <Sparkles className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
                 <span>Quick Tour</span>
               </button>
             </div>
           </div>
 
-          {/* Search + Location + Vehicle Switcher */}
+          {/* Search + Location + Vehicle Pill Toggle */}
           <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
             <form onSubmit={handleSearchSubmit} className="relative flex-1 min-w-0">
               <Search
-                className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-[var(--pe-ink-muted)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -326,25 +403,24 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search area, landmark, or lane (e.g. Variety Square, Sadar)..."
                 aria-label="Search parking by area, landmark, or lane name"
-                className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-[#f7f9f7] border border-[#e5eae7] text-body-md text-[#172b2a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#087f5b] transition-colors"
+                className="w-full pl-11 pr-9 py-2.5 rounded-full glass-input text-body-md"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#64748b] hover:text-[#172b2a] hover:bg-[#e9efeb]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               )}
 
-              {/* Suggestions & Recent Searches Dropdown */}
               {searchFocused && (
-                <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 bg-white border border-[#e5eae7] rounded-xl shadow-[var(--shadow-elevated)] p-2.5 flex flex-col gap-2">
+                <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-30 glass-strong rounded-2xl p-3 flex flex-col gap-2.5 animate-fade-up">
                   {recentSearches.length > 0 && (
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748b] px-2 pb-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--pe-ink-muted)] px-2 pb-1">
                         Recent
                       </p>
                       <div className="flex flex-wrap gap-1.5 px-1">
@@ -356,9 +432,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                               setSearchQuery(item);
                               setSearchFocused(false);
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f2f6f3] text-label-sm text-[#172b2a] hover:bg-[#e8f3ef]"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full glass-inset text-label-sm text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
                           >
-                            <Clock className="w-3 h-3 text-[#64748b]" aria-hidden="true" />
+                            <Clock className="w-3 h-3 text-[var(--pe-ink-muted)]" aria-hidden="true" />
                             <span>{item}</span>
                           </button>
                         ))}
@@ -366,7 +442,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     </div>
                   )}
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748b] px-2 pb-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--pe-ink-muted)] px-2 pb-1">
                       Popular in Nagpur
                     </p>
                     <div className="flex flex-wrap gap-1.5 px-1">
@@ -379,9 +455,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                             setRecentSearches((prev) => saveRecentSearch(term, prev));
                             setSearchFocused(false);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f7f9f7] border border-[#e5eae7] text-label-sm text-[#172b2a] hover:border-[#087f5b] hover:bg-[#ecfdf5]"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full glass-inset text-label-sm text-[var(--pe-ink)] hover:border-[#10b981]"
                         >
-                          <MapPin className="w-3 h-3 text-[#087f5b]" aria-hidden="true" />
+                          <MapPin className="w-3 h-3 text-[#10b981]" aria-hidden="true" />
                           <span>{term}</span>
                         </button>
                       ))}
@@ -395,14 +471,14 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               type="button"
               onClick={handleRequestLocation}
               disabled={locating}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#e5eae7] text-label-md text-[#172b2a] hover:bg-[#f2f6f3] disabled:opacity-50 whitespace-nowrap transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full glass-pill text-label-md text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-50 whitespace-nowrap transition-colors"
             >
-              <LocateFixed className="w-4 h-4 text-[#087f5b] shrink-0" aria-hidden="true" />
+              <LocateFixed className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
               <span>{locating ? 'Locating...' : 'Use My Location'}</span>
             </button>
 
             <div
-              className="inline-flex items-center p-1 rounded-xl bg-[#f2f6f3] border border-[#e5eae7] shrink-0"
+              className="inline-flex items-center p-1 rounded-full glass-inset shrink-0"
               role="group"
               aria-label="Vehicle type"
             >
@@ -410,10 +486,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 type="button"
                 onClick={() => setVehicleType('2W')}
                 aria-pressed={vehicleType === '2W'}
-                className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-label-md whitespace-nowrap transition-all ${
+                className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-label-md whitespace-nowrap transition-all ${
                   vehicleType === '2W'
-                    ? 'bg-[#087f5b] text-white shadow-xs'
-                    : 'text-[#64748b] hover:text-[#172b2a]'
+                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
+                    : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
                 }`}
               >
                 <Bike className="w-4 h-4" aria-hidden="true" />
@@ -423,10 +499,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 type="button"
                 onClick={() => setVehicleType('4W')}
                 aria-pressed={vehicleType === '4W'}
-                className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-label-md whitespace-nowrap transition-all ${
+                className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-label-md whitespace-nowrap transition-all ${
                   vehicleType === '4W'
-                    ? 'bg-[#087f5b] text-white shadow-xs'
-                    : 'text-[#64748b] hover:text-[#172b2a]'
+                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
+                    : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
                 }`}
               >
                 <Car className="w-4 h-4" aria-hidden="true" />
@@ -436,17 +512,17 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           </div>
 
           {locationNotice && (
-            <p className="text-[12px] text-[#0f766e] flex items-center gap-1.5">
+            <p className="text-[12px] text-[#10b981] flex items-center gap-1.5 px-1">
               <LocateFixed className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{locationNotice}</span>
             </p>
           )}
 
           {/* Filters Row */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#e5eae7]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[var(--pe-border)]">
             <div className="flex flex-wrap items-center gap-2">
               <div
-                className="flex flex-wrap items-center p-0.5 rounded-xl bg-[#f2f6f3] border border-[#e5eae7]"
+                className="flex flex-wrap items-center p-1 rounded-full glass-inset"
                 role="group"
                 aria-label="Filter area"
               >
@@ -457,10 +533,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       key={area}
                       type="button"
                       onClick={() => setSelectedArea(area)}
-                      className={`px-2.5 py-1 rounded-lg text-label-sm font-semibold whitespace-nowrap transition-colors ${
+                      className={`px-3 py-1 rounded-full text-label-sm font-semibold whitespace-nowrap transition-all ${
                         active
-                          ? 'bg-white text-[#102a2a] shadow-xs'
-                          : 'text-[#64748b] hover:text-[#172b2a]'
+                          ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-xs'
+                          : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
                       }`}
                     >
                       {area === 'ALL' ? 'All Areas' : area}
@@ -472,9 +548,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <button
                 type="button"
                 onClick={() => setFiltersExpanded((f) => !f)}
-                className="sm:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#e5eae7] text-label-sm font-semibold text-[#172b2a] bg-white"
+                className="sm:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)]"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#087f5b]" aria-hidden="true" />
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
                 <span>Filters</span>
               </button>
 
@@ -487,10 +563,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   type="button"
                   aria-pressed={legalOnly}
                   onClick={() => setLegalOnly((v) => !v)}
-                  className={`px-3 py-1.5 rounded-full text-label-sm font-semibold border transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${
                     legalOnly
-                      ? 'bg-[#087f5b] border-[#087f5b] text-white'
-                      : 'bg-white border-[#e5eae7] text-[#172b2a] hover:bg-[#f2f6f3]'
+                      ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                      : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
                   }`}
                 >
                   Legal Today
@@ -499,10 +575,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   type="button"
                   aria-pressed={openOnly}
                   onClick={() => setOpenOnly((v) => !v)}
-                  className={`px-3 py-1.5 rounded-full text-label-sm font-semibold border transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${
                     openOnly
-                      ? 'bg-[#087f5b] border-[#087f5b] text-white'
-                      : 'bg-white border-[#e5eae7] text-[#172b2a] hover:bg-[#f2f6f3]'
+                      ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                      : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
                   }`}
                 >
                   Open Only
@@ -511,14 +587,14 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             </div>
 
             <div className="flex items-center gap-2">
-              <label htmlFor="driver-sort-select" className="text-label-sm text-[#64748b] hidden sm:inline">
+              <label htmlFor="driver-sort-select" className="text-label-sm text-[var(--pe-ink-muted)] hidden sm:inline">
                 Sort
               </label>
               <select
                 id="driver-sort-select"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="bg-[#f7f9f7] border border-[#e5eae7] rounded-lg px-2.5 py-1.5 text-label-sm font-semibold text-[#172b2a]"
+                className="glass-input rounded-full px-3.5 py-1.5 text-label-sm font-semibold cursor-pointer"
               >
                 <option value="RECOMMENDED">Recommended</option>
                 <option value="NEAREST">Nearest</option>
@@ -528,7 +604,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             </div>
           </div>
 
-          {/* Active Filter Chips + Reset */}
           {activeFilters.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               {activeFilters.map((chip) => (
@@ -536,7 +611,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   key={chip.id}
                   type="button"
                   onClick={chip.onRemove}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ecfdf5] border border-[#a7f3d0] text-[#065f46] text-[12px] font-semibold hover:bg-[#d1fae5]"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--pe-free-bg)] border border-[var(--pe-free-border)] text-[var(--pe-free-ink)] text-[12px] font-semibold"
                 >
                   <span>{chip.label}</span>
                   <X className="w-3 h-3" aria-hidden="true" />
@@ -545,7 +620,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[12px] font-semibold text-[#64748b] hover:text-[#172b2a]"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-semibold text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]"
               >
                 <RotateCcw className="w-3 h-3" aria-hidden="true" />
                 <span>Reset Filters</span>
@@ -555,31 +630,35 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         </section>
       )}
 
-      {/* Compact mode quick controls (for /demo split view) */}
+      {/* Compact controls (/demo) */}
       {compact && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center p-0.5 rounded-lg bg-[#f2f6f3] border border-[#e5eae7]">
+          <div className="flex items-center p-0.5 rounded-full glass-inset">
             {(['ALL', 'Sitabuldi', 'Dharampeth', 'Sadar'] as const).map((area) => (
               <button
                 key={area}
                 type="button"
                 onClick={() => setSelectedArea(area)}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold ${
-                  selectedArea === area ? 'bg-white text-[#102a2a] shadow-xs' : 'text-[#64748b]'
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                  selectedArea === area
+                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)]'
+                    : 'text-[var(--pe-ink-muted)]'
                 }`}
               >
                 {area === 'ALL' ? 'All' : area}
               </button>
             ))}
           </div>
-          <div className="flex items-center p-0.5 rounded-lg bg-[#f2f6f3] border border-[#e5eae7]">
+          <div className="flex items-center p-0.5 rounded-full glass-inset">
             {(['2W', '4W'] as VehicleType[]).map((vt) => (
               <button
                 key={vt}
                 type="button"
                 onClick={() => setVehicleType(vt)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
-                  vehicleType === vt ? 'bg-[#087f5b] text-white' : 'text-[#64748b]'
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                  vehicleType === vt
+                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)]'
+                    : 'text-[var(--pe-ink-muted)]'
                 }`}
               >
                 {vt}
@@ -589,21 +668,21 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         </div>
       )}
 
-      {/* Active Instant 60-min Pass Banner */}
+      {/* Active 60-min Pass Glass Banner */}
       {myCheckIn && (
         <section
-          className="bg-[#102a2a] text-white rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-[var(--shadow-card)]"
+          className="glass-strong rounded-[24px] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 border-[#10b981]/35"
           aria-label={t('driver.activePass')}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-[#087f5b] flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-6 h-6 text-white" aria-hidden="true" />
+            <div className="w-11 h-11 rounded-full bg-[#10b981]/20 border border-[#10b981]/40 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5 text-[#10b981]" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <p className="text-label-sm text-[#a7f3d0]">
+              <p className="text-label-sm text-[#10b981] font-semibold">
                 {t('driver.activePass')} · {myCheckIn.vehicleType} · {t('driver.autoRelease')}
               </p>
-              <h2 className="text-title-lg truncate">{myCheckIn.laneName}</h2>
+              <h2 className="text-title-lg text-[var(--pe-ink)] truncate">{myCheckIn.laneName}</h2>
             </div>
           </div>
 
@@ -614,7 +693,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             <button
               type="button"
               onClick={() => setConfirmCheckOutOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-label-sm font-semibold text-white transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
               <span>{t('driver.checkOut')}</span>
@@ -626,17 +705,17 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       {/* Mobile Map / List Switcher */}
       {!compact && (
         <div
-          className="lg:hidden grid grid-cols-2 p-1 rounded-xl bg-[#f0f4f1] border border-[#e5eae7] gap-1"
+          className="lg:hidden grid grid-cols-2 p-1 rounded-full glass-inset gap-1"
           role="group"
           aria-label="Switch between map and list view"
         >
           <button
             type="button"
             onClick={() => setMobileView('MAP')}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-label-md transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-label-md transition-all ${
               mobileView === 'MAP'
-                ? 'bg-white text-[#087f5b] shadow-xs border border-[#e5eae7]'
-                : 'text-[#64748b]'
+                ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
+                : 'text-[var(--pe-ink-muted)]'
             }`}
           >
             <MapIcon className="w-4 h-4" aria-hidden="true" />
@@ -645,10 +724,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           <button
             type="button"
             onClick={() => setMobileView('LIST')}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-label-md transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-full text-label-md transition-all ${
               mobileView === 'LIST'
-                ? 'bg-white text-[#087f5b] shadow-xs border border-[#e5eae7]'
-                : 'text-[#64748b]'
+                ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
+                : 'text-[var(--pe-ink-muted)]'
             }`}
           >
             <List className="w-4 h-4" aria-hidden="true" />
@@ -663,18 +742,18 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           compact ? 'flex flex-col gap-3' : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'
         }
       >
-        {/* Results Panel */}
+        {/* Signature Glassmorphic Lane Cards */}
         <div
           className={`${
             compact
               ? 'flex flex-col gap-2.5'
-              : `lg:col-span-5 flex flex-col gap-3 lg:max-h-[640px] lg:overflow-y-auto lg:pr-1 ${
+              : `lg:col-span-5 flex flex-col gap-4 lg:max-h-[650px] lg:overflow-y-auto lg:pr-1 pb-2 ${
                   mobileView === 'LIST' ? 'flex' : 'hidden lg:flex'
                 }`
           }`}
         >
           {filteredLanes.length === 0 ? (
-            <div className="card-surface rounded-2xl">
+            <div className="glass-card rounded-[24px]">
               <EmptyState
                 icon={<Search className="w-6 h-6" aria-hidden="true" />}
                 title="No matching parking lanes"
@@ -683,7 +762,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="px-4 py-2 rounded-xl bg-[#087f5b] text-white text-label-md hover:bg-[#06694b]"
+                    className="px-5 py-2.5 text-label-md glass-cta"
                   >
                     Reset Filters
                   </button>
@@ -698,82 +777,112 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               const capCount = vehicleType === '2W' ? lane.capacity2W : lane.capacity4W;
               const distM = laneDistances.get(lane.id) ?? 0;
               const canCheckIn = lane.isLegalToday && lane.status !== 'RED' && freeCount > 0;
-              const ruleLabel =
+              const ruleTag =
                 lane.rule === 'all_days'
-                  ? 'All days'
+                  ? 'ALL DAYS'
                   : lane.rule === 'even_only'
-                    ? 'Even dates'
-                    : 'Odd dates';
+                    ? 'EVEN ONLY'
+                    : 'ODD ONLY';
 
               return (
                 <article
                   key={lane.id}
                   onClick={() => handleSelectLane(lane.id, false)}
-                  className={`bg-white rounded-2xl p-4 border transition-all cursor-pointer flex flex-col gap-3 ${
+                  className={`glass-card rounded-[24px] p-5 transition-all cursor-pointer flex flex-col gap-3.5 ${
                     isSelected
-                      ? 'border-[#087f5b] ring-2 ring-[#087f5b]/20 shadow-[var(--shadow-elevated)]'
+                      ? '!border-[#10b981]/60 ring-2 ring-[#10b981]/25'
                       : isBest
-                        ? 'border-[#087f5b]/50 shadow-[var(--shadow-card)]'
-                        : 'border-[#e5eae7] shadow-[var(--shadow-card)] hover:border-[#cdd7d1]'
+                        ? '!border-[#10b981]/35'
+                        : 'hover:!border-[var(--pe-border-strong)]'
                   }`}
                 >
-                  {/* Top row */}
+                  {/* Title + Rule Pill (mirrors vehicle title + plate badge in reference) */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                         {isBest && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#102a2a] text-white text-[11px] font-semibold">
-                            <Sparkles className="w-3 h-3 text-[#10b981]" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#10b981]/20 border border-[#10b981]/40 text-[11px] font-semibold text-[#10b981]">
+                            <Sparkles className="w-3 h-3" aria-hidden="true" />
                             Best Match
                           </span>
                         )}
                         <LaneStatusPill status={lane.status} compact />
                       </div>
-                      <h2 className="text-title-md text-[#172b2a] leading-snug">{lane.name}</h2>
-                      <p className="text-label-sm text-[#64748b] mt-0.5 flex items-center gap-1 truncate">
-                        <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">
-                          {lane.area} · {lane.landmark}
-                        </span>
+                      <h2 className="text-title-lg text-[var(--pe-ink)] leading-snug">
+                        {lane.name}
+                      </h2>
+                      <p className="text-label-sm text-[var(--pe-ink-muted)] mt-0.5 truncate">
+                        {lane.area} · {lane.landmark}
                       </p>
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <p className="font-mono text-2xl font-bold text-[#087f5b] tabular-nums leading-none">
-                        {lane.status === 'DISABLED' ? '—' : freeCount}
-                      </p>
-                      <p className="text-[11px] text-[#64748b] mt-1 tabular-nums">
-                        {lane.status === 'DISABLED' ? 'Restricted' : `of ${capCount} free`}
-                      </p>
+                    <span className="px-2.5 py-1 rounded-full glass-inset font-mono text-[10px] font-bold tracking-wide text-[var(--pe-ink-soft)] shrink-0">
+                      {ruleTag}
+                    </span>
+                  </div>
+
+                  {/* Signature 4-Column Frosted Metric Strip */}
+                  <div className="grid grid-cols-4 gap-1.5 p-2.5 rounded-2xl glass-inset text-center">
+                    <div className="flex flex-col items-center gap-0.5">
+                      <ParkingSquare className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                      <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
+                        {lane.status === 'DISABLED' ? '—' : `${freeCount}/${capCount}`}
+                      </span>
+                      <span className="text-[10px] text-[var(--pe-ink-muted)]">Open</span>
+                    </div>
+                    <div className="flex flex-col items-center gap-0.5">
+                      <Footprints className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
+                      <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
+                        {lane.walkMinutes}m
+                      </span>
+                      <span className="text-[10px] text-[var(--pe-ink-muted)]">Walk</span>
+                    </div>
+                    <div className="flex flex-col items-center gap-0.5">
+                      <IndianRupee className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
+                      <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
+                        {tariffShort}
+                      </span>
+                      <span className="text-[10px] text-[var(--pe-ink-muted)]">{vehicleType}</span>
+                    </div>
+                    <div className="flex flex-col items-center gap-0.5">
+                      <ShieldCheck className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
+                      <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
+                        {lane.confidence}%
+                      </span>
+                      <span className="text-[10px] text-[var(--pe-ink-muted)]">
+                        {lane.minutesSinceUpdate}m ago
+                      </span>
                     </div>
                   </div>
 
-                  {/* Occupancy bar */}
+                  {/* Subtle occupancy bar */}
                   <OccupancyBar free={freeCount} capacity={capCount} status={lane.status} />
 
-                  {/* Meta facts */}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#64748b]">
-                    <span className="inline-flex items-center gap-1 text-[#172b2a] font-medium tabular-nums">
-                      <Footprints className="w-3.5 h-3.5 text-[#087f5b]" aria-hidden="true" />
-                      {lane.walkMinutes} min walk ({formatDistance(distM)})
+                  {/* Signature dashed walking-distance connector (from reference UI) */}
+                  <div className="flex items-center gap-2 px-1 text-[12px] text-[var(--pe-ink-muted)]">
+                    <Footprints className="w-3.5 h-3.5 text-[var(--pe-ink-soft)] shrink-0" aria-hidden="true" />
+                    <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
+                    <span className="font-mono font-semibold text-[var(--pe-ink)] tabular-nums px-1">
+                      {formatDistance(distM)}
                     </span>
-                    <span className="font-mono font-semibold text-[#172b2a]">{tariffText}</span>
-                    <span>{ruleLabel}</span>
-                    <span className="tabular-nums">
-                      {lane.confidence}% conf · {lane.minutesSinceUpdate}m ago
-                    </span>
+                    <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
+                    {vehicleType === '2W' ? (
+                      <Bike className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Car className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
+                    )}
                   </div>
 
-                  {/* Actions */}
+                  {/* Crisp High-Contrast Pill CTAs */}
                   <div
-                    className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#e5eae7]"
+                    className="flex flex-wrap items-center gap-2 pt-1"
                     onClick={(e) => e.stopPropagation()}
                   >
                     {lane.isLegalToday && (
                       <button
                         type="button"
                         onClick={() => handleOpenReserve(lane, vehicleType)}
-                        className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#087f5b] text-white text-label-sm font-semibold hover:bg-[#06694b] transition-colors"
+                        className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-label-sm glass-cta"
                       >
                         <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>{t('driver.reserveSlot')}</span>
@@ -784,18 +893,27 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       type="button"
                       disabled={!canCheckIn || checkingInId === lane.id}
                       onClick={() => handleMapCheckIn(lane, vehicleType)}
-                      className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#102a2a] text-white text-label-sm font-semibold hover:bg-[#172b2a] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
                       <span>{checkingInId === lane.id ? '...' : t('driver.parkedHere')}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setDetailLane(lane)}
+                      aria-label={`View details for ${lane.name}`}
+                      className="px-3.5 py-2.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
+                    >
+                      Details
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleSelectLane(lane.id, true)}
                       aria-label={`Show ${lane.name} on map`}
-                      className="p-2 rounded-xl border border-[#e5eae7] bg-[#f7f9f7] text-[#172b2a] hover:bg-[#e8f3ef] hover:text-[#087f5b] transition-colors"
                       title="Show on map"
+                      className="w-10 h-10 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
                     >
                       <MapIcon className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -806,7 +924,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       rel="noopener noreferrer"
                       aria-label={`Open ${lane.name} in Google Maps`}
                       title="Open in Google Maps"
-                      className="p-2 rounded-xl border border-[#e5eae7] bg-[#f7f9f7] text-[#172b2a] hover:bg-[#e8f3ef] hover:text-[#087f5b] transition-colors"
+                      className="w-10 h-10 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
                     >
                       <ExternalLink className="w-4 h-4" aria-hidden="true" />
                     </a>
@@ -817,7 +935,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           )}
         </div>
 
-        {/* Map Panel */}
+        {/* Interactive Glass Map Frame */}
         <div
           className={
             compact
@@ -837,13 +955,13 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             onRequestLocation={handleRequestLocation}
             locatingUser={locating}
             onSelectLane={(id) => setSelectedLaneId(id)}
-            heightClass={compact ? 'h-[300px]' : 'h-[500px] lg:h-[620px]'}
+            heightClass={compact ? 'h-[300px]' : 'h-[500px] lg:h-[630px]'}
             onCheckIn={handleMapCheckIn}
             onReserveLane={handleOpenReserve}
             compact={compact}
           />
           {!compact && (
-            <p className="mt-2 text-[12px] text-[#64748b] flex items-center gap-1.5 px-1">
+            <p className="mt-2.5 text-[12px] text-[var(--pe-ink-muted)] flex items-center gap-1.5 px-1">
               <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{t('driver.mapHint')}</span>
             </p>
@@ -859,6 +977,139 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         initialVehicleType={reserveTarget?.vehicleType ?? vehicleType}
         onClose={() => setReserveTarget(null)}
       />
+
+      {/* Lane Details Drawer (shadcn/Vaul-style sheet on mobile, right glass drawer on desktop) */}
+      <Drawer
+        open={Boolean(detailLane)}
+        onClose={() => setDetailLane(null)}
+        title={detailLane?.name ?? ''}
+        subtitle={detailLane ? `${detailLane.area} · ${detailLane.landmark}` : ''}
+        footer={
+          detailLane ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {detailLane.isLegalToday && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = detailLane;
+                    setDetailLane(null);
+                    handleOpenReserve(target, vehicleType);
+                  }}
+                  className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 px-4 py-3 text-label-md glass-cta"
+                >
+                  <CalendarPlus className="w-4 h-4" aria-hidden="true" />
+                  <span>Reserve · {tariffShort}</span>
+                </button>
+              )}
+              <a
+                href={detailLane.googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
+              >
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                <span>Directions</span>
+              </a>
+            </div>
+          ) : undefined
+        }
+      >
+        {detailLane && (() => {
+          const dFree = vehicleType === '2W' ? detailLane.free2W : detailLane.free4W;
+          const dCap = vehicleType === '2W' ? detailLane.capacity2W : detailLane.capacity4W;
+          const dDist = laneDistances.get(detailLane.id) ?? 0;
+          return (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <LaneStatusPill status={detailLane.status} />
+                <span className="px-2.5 py-1 rounded-full glass-inset font-mono text-[11px] font-bold text-[var(--pe-ink)]">
+                  {detailLane.isLegalToday ? 'Legal Today' : 'Restricted Today'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="glass-inset rounded-2xl p-3.5">
+                  <span className="text-[11px] text-[var(--pe-ink-muted)]">Two-Wheeler (2W)</span>
+                  <p className="font-mono text-xl font-bold text-[#10b981] tabular-nums mt-0.5">
+                    {detailLane.free2W} / {detailLane.capacity2W}
+                  </p>
+                  <span className="text-[11px] text-[var(--pe-ink-muted)]">₹10/hr · ₹5 / 30m</span>
+                </div>
+                <div className="glass-inset rounded-2xl p-3.5">
+                  <span className="text-[11px] text-[var(--pe-ink-muted)]">Four-Wheeler (4W)</span>
+                  <p className="font-mono text-xl font-bold text-[#10b981] tabular-nums mt-0.5">
+                    {detailLane.free4W} / {detailLane.capacity4W}
+                  </p>
+                  <span className="text-[11px] text-[var(--pe-ink-muted)]">₹30/hr · ₹15 / 30m</span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between text-label-sm">
+                  <span className="text-[var(--pe-ink-muted)]">Live {vehicleType} Occupancy</span>
+                  <span className="font-mono font-semibold text-[var(--pe-ink)] tabular-nums">
+                    {dFree} of {dCap} free
+                  </span>
+                </div>
+                <OccupancyBar free={dFree} capacity={dCap} status={detailLane.status} />
+              </div>
+
+              {/* Dashed Distance Strip */}
+              <div className="glass-inset rounded-2xl p-3.5 flex items-center gap-2 text-[12px]">
+                <Footprints className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
+                <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
+                <span className="font-mono font-semibold text-[var(--pe-ink)] tabular-nums">
+                  {formatDistance(dDist)} · {detailLane.walkMinutes} min walk
+                </span>
+                <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
+                <ParkingSquare className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
+              </div>
+
+              {/* Odd / Even Rules */}
+              <div className="glass-inset rounded-2xl p-4 flex flex-col gap-2 text-label-sm">
+                <h3 className="text-label-md font-semibold text-[var(--pe-ink)]">
+                  Alternate-Day Parking Rules
+                </h3>
+                <p className="text-[var(--pe-ink-muted)]">
+                  <strong className="text-[var(--pe-ink)]">Even dates:</strong> {detailLane.evenRuleText}
+                </p>
+                <p className="text-[var(--pe-ink-muted)]">
+                  <strong className="text-[var(--pe-ink)]">Odd dates:</strong> {detailLane.oddRuleText}
+                </p>
+              </div>
+
+              <div className="glass-inset rounded-2xl p-4 flex flex-col gap-1 text-label-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--pe-ink-muted)]">Signal Confidence</span>
+                  <span className="font-mono font-bold text-[var(--pe-ink)]">{detailLane.confidence}%</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--pe-ink-muted)]">Last Captain Update</span>
+                  <span className="font-mono text-[var(--pe-ink)]">{detailLane.minutesSinceUpdate} min ago</span>
+                </div>
+                {detailLane.lastCaptainNote && (
+                  <p className="mt-1 pt-2 border-t border-[var(--pe-border)] text-[var(--pe-ink-soft)] italic">
+                    “{detailLane.lastCaptainNote}”
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={!detailLane.isLegalToday || detailLane.status === 'RED' || dFree <= 0}
+                onClick={async () => {
+                  await handleMapCheckIn(detailLane, vehicleType);
+                  setDetailLane(null);
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-full glass-pill text-label-md font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40"
+              >
+                <CheckCircle2 className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                <span>{t('driver.parkedHere')} (60 min auto-release)</span>
+              </button>
+            </div>
+          );
+        })()}
+      </Drawer>
 
       <ConfirmDialog
         open={confirmCheckOutOpen}

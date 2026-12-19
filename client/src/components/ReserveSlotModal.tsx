@@ -21,6 +21,8 @@ import type { AvailabilityResult } from '../context/GullyPassContext';
 import { useI18n } from '../i18n';
 import { QrCodeDisplay } from './QrCodeDisplay';
 import { BookingStatusBadge } from './BookingStatusBadge';
+import { Calendar } from './ui/Calendar';
+import { Stepper } from './ui/Stepper';
 
 interface ReserveSlotModalProps {
   lane: ComputedLane | null;
@@ -182,23 +184,23 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
 
   return (
     <div
-      className="fixed inset-0 z-[650] bg-[#102a2a]/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[650] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reserve-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg bg-white border border-[#e5eae7] rounded-t-3xl sm:rounded-2xl shadow-[var(--shadow-elevated)] overflow-hidden my-auto animate-fade-up"
+        className="w-full sm:max-w-lg glass-strong rounded-t-[28px] sm:rounded-[26px] overflow-hidden my-auto animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-[#102a2a] text-white px-5 py-4 flex items-start justify-between gap-3">
+        <div className="bg-[var(--pe-surface-muted)] border-b border-[var(--pe-border)] text-[var(--pe-ink)] px-5 py-4 flex items-start justify-between gap-3">
           <div>
             <h2 id="reserve-modal-title" className="text-title-lg">
               {confirmed ? t('booking.confirmedTitle') : t('booking.title')}
             </h2>
-            <p className="text-label-sm text-white/75">
+            <p className="text-label-sm text-[var(--pe-ink-muted)]">
               {lane.name} · {lane.area}
             </p>
           </div>
@@ -206,35 +208,25 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10"
+            className="w-9 h-9 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]"
           >
-            <X className="w-5 h-5" aria-hidden="true" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* 3-Step Progression Bar */}
-        <div className="px-5 py-3 bg-[#f7f9f7] border-b border-[#e5eae7] flex items-center gap-2 text-[12px] font-semibold">
-          {['1. Slot & Time', '2. Details & Review', '3. QR Pass'].map((label, idx) => {
-            const active = idx === stepIndex;
-            const done = idx < stepIndex;
-            return (
-              <div key={label} className="flex items-center gap-2 flex-1 min-w-0">
-                <span
-                  className={`truncate ${
-                    active
-                      ? 'text-[#087f5b]'
-                      : done
-                        ? 'text-[#172b2a]'
-                        : 'text-[#94a3b8]'
-                  }`}
-                >
-                  {done ? '✓ ' : ''}
-                  {label}
-                </span>
-                {idx < 2 && <span className="h-px flex-1 bg-[#cdd7d1]" aria-hidden="true" />}
-              </div>
-            );
-          })}
+        {/* Connected Stepper */}
+        <div className="px-5 py-3.5 bg-[var(--pe-surface-muted)]/60 border-b border-[var(--pe-border)]">
+          <Stepper
+            activeIndex={stepIndex}
+            onStepClick={(idx) => {
+              if (!confirmed && idx === 0) setStep('SLOT');
+            }}
+            steps={[
+              { id: 'slot', label: 'Slot & Date', description: 'Pick time' },
+              { id: 'details', label: 'Details', description: 'Price & info' },
+              { id: 'ticket', label: 'QR Pass', description: 'Ready' },
+            ]}
+          />
         </div>
 
         <div className="p-5 sm:p-6 max-h-[76vh] overflow-y-auto">
@@ -336,35 +328,36 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                     </div>
                   </div>
 
-                  {/* Date & Start Time */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor="book-date" className="text-label-sm font-semibold text-[#172b2a]">
+                  {/* Interactive Odd/Even Calendar + Start Time */}
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-label-sm font-semibold text-[var(--pe-ink)]">
                         {t('booking.date')}
-                      </label>
-                      <input
-                        id="book-date"
-                        type="date"
-                        required
-                        value={dateStr}
-                        min={toDateInputValue(new Date())}
-                        onChange={(e) => setDateStr(e.target.value)}
-                        className="bg-[#f7f9f7] border border-[#e5eae7] rounded-xl px-3 py-2.5 text-body-md text-[#172b2a]"
-                      />
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold text-[#10b981] tabular-nums">
+                        {dateStr}
+                      </span>
                     </div>
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor="book-time" className="text-label-sm font-semibold text-[#172b2a]">
-                        {t('booking.startTime')}
-                      </label>
-                      <input
-                        id="book-time"
-                        type="time"
-                        required
-                        value={timeStr}
-                        onChange={(e) => setTimeStr(e.target.value)}
-                        className="bg-[#f7f9f7] border border-[#e5eae7] rounded-xl px-3 py-2.5 text-body-md text-[#172b2a]"
-                      />
-                    </div>
+                    <Calendar
+                      value={dateStr}
+                      onChange={setDateStr}
+                      minDate={new Date()}
+                      laneRule={lane.rule}
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="book-time" className="text-label-sm font-semibold text-[var(--pe-ink)]">
+                      {t('booking.startTime')}
+                    </label>
+                    <input
+                      id="book-time"
+                      type="time"
+                      required
+                      value={timeStr}
+                      onChange={(e) => setTimeStr(e.target.value)}
+                      className="glass-input rounded-xl px-3.5 py-2.5 text-body-md tabular-nums"
+                    />
                   </div>
 
                   {/* Duration */}
@@ -473,7 +466,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                         type="button"
                         disabled={checking || (availability !== null && !availability.available)}
                         onClick={() => setStep('DETAILS')}
-                        className="px-5 py-2.5 rounded-xl bg-[#087f5b] text-white text-label-md hover:bg-[#06694b] disabled:opacity-45 transition-colors"
+                        className="px-6 py-2.5 text-label-md glass-cta disabled:opacity-45"
                       >
                         Continue
                       </button>
@@ -611,7 +604,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                     <button
                       type="submit"
                       disabled={submitting || (availability !== null && !availability.available)}
-                      className="px-5 py-2.5 rounded-xl bg-[#087f5b] text-white text-label-md hover:bg-[#06694b] disabled:opacity-50 transition-colors"
+                      className="px-6 py-2.5 text-label-md glass-cta disabled:opacity-50"
                     >
                       {submitting ? 'Confirming...' : `${t('booking.confirmBtn')} · ₹${estimatedCharge}`}
                     </button>
