@@ -80,6 +80,25 @@ function formatDistance(meters: number): string {
   return `${Math.round(meters)} m`;
 }
 
+function findNearestFreeLane(
+  lanes: ComputedLane[],
+  vehicleType: VehicleType,
+  lat: number,
+  lng: number
+): { lane: ComputedLane; distanceMeters: number; freeSpots: number } | null {
+  let best: { lane: ComputedLane; distanceMeters: number; freeSpots: number } | null = null;
+  for (const lane of lanes) {
+    if (!lane.isLegalToday || lane.status === 'RED') continue;
+    const freeSpots = vehicleType === '2W' ? lane.free2W : lane.free4W;
+    if (freeSpots <= 0) continue;
+    const distanceMeters = haversineDistanceMeters(lat, lng, lane.center[0], lane.center[1]);
+    if (!best || distanceMeters < best.distanceMeters) {
+      best = { lane, distanceMeters, freeSpots };
+    }
+  }
+  return best;
+}
+
 export function DriverPage({ compact = false }: { compact?: boolean }) {
   const { state, myCheckIn, checkIn, checkOut } = useGullyPass();
   const { maybeAutoOpen, openTour } = useOnboarding();
@@ -108,6 +127,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
+  const [nearestResult, setNearestResult] = useState<{
+    lane: ComputedLane;
+    distanceMeters: number;
+    freeSpots: number;
+  } | null>(null);
   const userLocation = useMemo<[number, number] | null>(
     () => (userCoords ? [userCoords.lat, userCoords.lng] : null),
     [userCoords]
@@ -117,21 +141,26 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [focusLaneId, setFocusLaneId] = useState<string | null>(null);
   const [autoFocusedCoords, setAutoFocusedCoords] = useState(false);
 
-  // When GPS arrives (e.g. from the permission prompt), auto-sort & focus the nearest legal lane
+  // When GPS arrives (e.g. from the permission prompt), auto-sort & focus the nearest free legal lane
   useEffect(() => {
     if (!userCoords || !state || autoFocusedCoords) return;
     setAutoFocusedCoords(true);
     setSortBy('NEAREST');
-    const nearest = recommendBestLane(state.lanes, vehicleType, 'ALL', userCoords.lat, userCoords.lng);
+    const nearest = findNearestFreeLane(state.lanes, vehicleType, userCoords.lat, userCoords.lng);
     if (nearest) {
-      const distM = haversineDistanceMeters(userCoords.lat, userCoords.lng, nearest.center[0], nearest.center[1]);
-      setSelectedLaneId(nearest.id);
-      setFocusLaneId(nearest.id);
+      setSelectedLaneId(nearest.lane.id);
+      setFocusLaneId(nearest.lane.id);
+      setNearestResult(nearest);
       setLocationNotice(
-        `Nearest legal ${vehicleType} lane: ${nearest.name} (${formatDistance(distM)} · ±${userCoords.accuracy}m GPS)`
+        t('driver.nearestFoundNotice', {
+          vehicle: vehicleType,
+          lane: getLaneName(nearest.lane, locale),
+          free: nearest.freeSpots,
+          dist: formatDistance(nearest.distanceMeters),
+        })
       );
     }
-  }, [userCoords, state, autoFocusedCoords, vehicleType]);
+  }, [userCoords, state, autoFocusedCoords, vehicleType, locale, t]);
   const [detailLane, setDetailLane] = useState<ComputedLane | null>(null);
   const [reserveTarget, setReserveTarget] = useState<{
     lane: ComputedLane;
@@ -241,23 +270,32 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
   const handleFindNearest = async () => {
     setLocationNotice(null);
-    const coords = await requestLocation({ highAccuracy: true });
+    setNearestResult(null);
+    const coords = userCoords ?? (await requestLocation({ highAccuracy: true }));
     if (!coords) {
       return;
     }
     setSortBy('NEAREST');
     setSelectedArea('ALL');
+    setOpenOnly(true);
     if (state) {
-      const nearest = recommendBestLane(state.lanes, vehicleType, 'ALL', coords.lat, coords.lng);
+      const nearest = findNearestFreeLane(state.lanes, vehicleType, coords.lat, coords.lng);
       if (nearest) {
-        const distM = haversineDistanceMeters(coords.lat, coords.lng, nearest.center[0], nearest.center[1]);
-        setSelectedLaneId(nearest.id);
-        setFocusLaneId(nearest.id);
+        setSelectedLaneId(nearest.lane.id);
+        setFocusLaneId(nearest.lane.id);
+        setNearestResult(nearest);
         setLocationNotice(
-          `Nearest legal ${vehicleType} lane: ${nearest.name} (${formatDistance(distM)} · ±${coords.accuracy}m GPS)`
+          t('driver.nearestFoundNotice', {
+            vehicle: vehicleType,
+            lane: getLaneName(nearest.lane, locale),
+            free: nearest.freeSpots,
+            dist: formatDistance(nearest.distanceMeters),
+          })
         );
         return;
       }
+      setLocationNotice(t('driver.noNearestFreeNotice', { vehicle: vehicleType }));
+      return;
     }
     setLocationNotice(`Sorted by distance from your location (±${coords.accuracy}m GPS).`);
   };
@@ -552,11 +590,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 type="button"
                 onClick={handleFindNearest}
                 disabled={locating}
-                aria-label="Find nearest legal parking using my location"
-                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-50 whitespace-nowrap transition-colors shrink-0"
+                aria-label={t('driver.findNearestFree')}
+                className="hidden md:inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-50 whitespace-nowrap transition-colors shrink-0"
               >
                 <LocateFixed className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">{locating ? t('driver.locating') : t('driver.findNearest')}</span>
+                <span>{locating ? t('driver.locating') : t('driver.findNearest')}</span>
               </button>
 
               {locationPermission === 'granted' && (
@@ -621,7 +659,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <button
                 type="button"
                 onClick={() => setFilterDrawerOpen(true)}
-                className="md:hidden inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] shrink-0"
+                className="md:hidden inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] shrink-0"
               >
                 <SlidersHorizontal className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
                 <span>{t('driver.filter')}</span>
@@ -632,6 +670,17 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 )}
               </button>
             </div>
+
+            {/* Dedicated Mobile Primary CTA: Find Nearest Free Lane */}
+            <button
+              type="button"
+              onClick={handleFindNearest}
+              disabled={locating}
+              className="md:hidden w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 rounded-2xl glass-cta text-label-md font-bold disabled:opacity-60 active:scale-[0.99] transition-transform"
+            >
+              <LocateFixed className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{locating ? t('driver.locating') : t('driver.findNearestFree')}</span>
+            </button>
           </div>
 
           {(locationNotice || locationError) && (
@@ -665,6 +714,27 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   )}
                 </div>
               </div>
+              {nearestResult && (
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenReserve(nearestResult.lane, vehicleType)}
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-label-sm glass-cta"
+                  >
+                    <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{t('driver.reserveSlot')} · {tariffShort}</span>
+                  </button>
+                  <a
+                    href={nearestResult.lane.googleMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
+                  >
+                    <ExternalLink className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
+                    <span>{t('driver.openInMaps')}</span>
+                  </a>
+                </div>
+              )}
               {locationError && !userCoords && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[var(--pe-ink-muted)] text-[11px]">Quick hub:</span>
