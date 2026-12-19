@@ -4,12 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
-    "start": "node server.ts",
-    "build": "vite build",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "tsx server/src/index.ts",
+    "dev:client": "vite --config client/vite.config.ts",
+    "start": "node server/src/index.ts",
+    "build": "vite build --config client/vite.config.ts",
+    "build:client": "vite build --config client/vite.config.ts",
+    "preview": "vite preview --config client/vite.config.ts",
+    "clean": "node -e \"const fs=require('fs'); for (const p of ['dist','client/dist','server.js']) fs.rmSync(p,{recursive:true,force:true})\"",
+    "lint": "tsc --noEmit -p client/tsconfig.json && tsc --noEmit -p server/tsconfig.json"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

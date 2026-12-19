@@ -1,0 +1,10 @@
+{
+  "name": "gullypass-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "start": "node src/index.ts",
+    "lint": "tsc --noEmit -p tsconfig.json"
+  }
+}
