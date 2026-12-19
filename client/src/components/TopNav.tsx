@@ -5,19 +5,23 @@ import {
   Globe,
   HelpCircle,
   Menu,
+  Moon,
   ShieldCheck,
   SplitSquareHorizontal,
+  Sun,
   UserCheck,
   X,
 } from 'lucide-react';
 import { useGullyPass } from '../context/GullyPassContext';
 import { useOnboarding } from '../context/OnboardingContext';
+import { useTheme } from '../context/ThemeContext';
 import { LOCALE_OPTIONS, useI18n } from '../i18n';
 import type { AppLocale } from '../i18n';
 
 export function TopNav() {
   const { state, connected } = useGullyPass();
   const { openHelp } = useOnboarding();
+  const { theme, toggleTheme } = useTheme();
   const { locale, setLocale, t } = useI18n();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -31,29 +35,32 @@ export function TopNav() {
   ];
 
   return (
-    <header className="bg-white/95 backdrop-blur-md border-b border-[#e5eae7] sticky top-0 z-40">
+    <header className="glass-nav sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
         {/* Brand */}
         <NavLink
           to="/"
-          className="flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg py-1 pr-1"
+          className="flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-full py-1 pr-2"
           aria-label="ParkEase Home"
         >
-          <span className="w-9 h-9 rounded-xl bg-[#087f5b] text-white flex items-center justify-center shadow-xs">
-            <span className="font-headline font-extrabold text-lg leading-none">P</span>
+          <span className="w-9 h-9 rounded-full bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] flex items-center justify-center shadow-sm">
+            <span className="font-headline font-extrabold text-base leading-none">P</span>
           </span>
           <div className="flex flex-col leading-none">
-            <span className="font-headline font-bold text-[19px] tracking-tight text-[#102a2a]">
-              Park<span className="text-[#087f5b]">Ease</span>
+            <span className="font-headline font-bold text-[18px] tracking-tight text-[var(--pe-ink)]">
+              Park<span className="text-[#10b981]">Ease</span>
             </span>
-            <span className="text-[10px] font-medium text-[#64748b] hidden sm:inline tracking-wide uppercase">
+            <span className="text-[10px] font-medium text-[var(--pe-ink-muted)] hidden sm:inline tracking-wide uppercase">
               Nagpur Smart Parking
             </span>
           </div>
         </NavLink>
 
-        {/* Desktop Nav */}
-        <nav className="hidden md:flex items-center gap-1 p-1 rounded-xl bg-[#f2f6f3] border border-[#e5eae7]" aria-label="Primary">
+        {/* Desktop Glass Segmented Nav */}
+        <nav
+          className="hidden md:flex items-center gap-1 p-1 rounded-full glass-inset"
+          aria-label="Primary"
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -62,14 +69,14 @@ export function TopNav() {
                 to={item.to}
                 end={item.to === '/'}
                 className={({ isActive }) =>
-                  `inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-label-md whitespace-nowrap transition-all ${
+                  `inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-label-md whitespace-nowrap transition-all ${
                     isActive
-                      ? 'bg-white text-[#087f5b] shadow-xs border border-[#e5eae7]'
-                      : 'text-[#64748b] hover:text-[#172b2a] border border-transparent'
+                      ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm'
+                      : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]'
                   }`
                 }
               >
-                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
             );
@@ -77,13 +84,13 @@ export function TopNav() {
         </nav>
 
         {/* Right utility controls */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Live sync indicator */}
           <span
             className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
               connected
-                ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#065f46]'
-                : 'bg-[#fffbeb] border-[#fde68a] text-[#92400e]'
+                ? 'bg-[var(--pe-free-bg)] border-[var(--pe-free-border)] text-[var(--pe-free-ink)]'
+                : 'bg-[var(--pe-warn-bg)] border-[var(--pe-warn-border)] text-[var(--pe-warn-ink)]'
             }`}
             title={connected ? 'Live updates connected' : 'Reconnecting to live stream'}
           >
@@ -98,26 +105,42 @@ export function TopNav() {
 
           {/* Odd/Even Day Pill */}
           <span
-            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#e8f3ef] border border-[#cde3dc] text-[#0f3f32] text-label-sm font-semibold whitespace-nowrap"
+            className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full glass-pill text-[var(--pe-ink)] text-[11px] font-semibold whitespace-nowrap"
             title="Active alternate-day parking rule"
           >
             {t('nav.dayBadge', { parity })}
           </span>
+
+          {/* Dark / Light Theme Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="inline-flex items-center justify-center w-9 h-9 rounded-full glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-all"
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-[#fbbf24]" aria-hidden="true" />
+            ) : (
+              <Moon className="w-4 h-4 text-[#087f5b]" aria-hidden="true" />
+            )}
+          </button>
 
           {/* Help / Guide button */}
           <button
             type="button"
             onClick={openHelp}
             aria-label="Help and guided tour"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#f2f6f3] border border-[#e5eae7] text-label-sm text-[#172b2a] hover:bg-[#e9f0ec] transition-colors"
+            title="Help and guided tour"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-all"
           >
-            <HelpCircle className="w-4 h-4 text-[#087f5b] shrink-0" aria-hidden="true" />
+            <HelpCircle className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">Help</span>
           </button>
 
           {/* Language Switcher */}
-          <div className="inline-flex items-center gap-1 bg-[#f2f6f3] border border-[#e5eae7] rounded-lg px-2 py-1.5">
-            <Globe className="w-3.5 h-3.5 text-[#64748b] hidden sm:inline shrink-0" aria-hidden="true" />
+          <div className="inline-flex items-center gap-1 h-9 glass-pill rounded-full px-2.5">
+            <Globe className="w-3.5 h-3.5 text-[var(--pe-ink-muted)] hidden sm:inline shrink-0" aria-hidden="true" />
             <label htmlFor="global-locale-select" className="sr-only">
               Language
             </label>
@@ -125,7 +148,7 @@ export function TopNav() {
               id="global-locale-select"
               value={locale}
               onChange={(e) => setLocale(e.target.value as AppLocale)}
-              className="bg-transparent text-label-sm font-medium text-[#172b2a] outline-none cursor-pointer"
+              className="bg-transparent text-label-sm font-medium text-[var(--pe-ink)] outline-none cursor-pointer"
             >
               {LOCALE_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
@@ -141,21 +164,21 @@ export function TopNav() {
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
-            className="md:hidden p-2 rounded-lg border border-[#e5eae7] bg-[#f2f6f3] text-[#172b2a]"
+            className="md:hidden w-9 h-9 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink)]"
           >
             {mobileMenuOpen ? (
-              <X className="w-5 h-5" aria-hidden="true" />
+              <X className="w-4 h-4" aria-hidden="true" />
             ) : (
-              <Menu className="w-5 h-5" aria-hidden="true" />
+              <Menu className="w-4 h-4" aria-hidden="true" />
             )}
           </button>
         </div>
       </div>
 
-      {/* Mobile Dropdown Navigation */}
+      {/* Mobile Glass Drawer */}
       {mobileMenuOpen && (
         <nav
-          className="md:hidden border-t border-[#e5eae7] bg-white px-3 py-3 flex flex-col gap-1 shadow-[var(--shadow-elevated)] animate-fade-up"
+          className="md:hidden border-t border-[var(--pe-border)] glass-strong px-3 py-3 flex flex-col gap-1 animate-fade-up"
           aria-label="Mobile navigation"
         >
           {navItems.map((item) => {
@@ -167,10 +190,10 @@ export function TopNav() {
                 end={item.to === '/'}
                 onClick={() => setMobileMenuOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-label-md transition-colors ${
+                  `flex items-center gap-2.5 px-4 py-2.5 rounded-full text-label-md transition-colors ${
                     isActive
-                      ? 'bg-[#ecfdf5] text-[#087f5b] border border-[#a7f3d0]'
-                      : 'text-[#172b2a] hover:bg-[#f2f6f3]'
+                      ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)]'
+                      : 'text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
                   }`
                 }
               >
@@ -179,9 +202,9 @@ export function TopNav() {
               </NavLink>
             );
           })}
-          <div className="mt-2 pt-2 border-t border-[#e5eae7] flex items-center justify-between px-2 text-label-sm text-[#64748b]">
+          <div className="mt-2 pt-2 border-t border-[var(--pe-border)] flex items-center justify-between px-3 text-label-sm text-[var(--pe-ink-muted)]">
             <span>Active Rule: {t('nav.dayBadge', { parity })}</span>
-            <span className={connected ? 'text-[#087f5b] font-semibold' : 'text-[#d97706]'}>
+            <span className={connected ? 'text-[#10b981] font-semibold' : 'text-[#f59e0b]'}>
               {connected ? '● Live' : '● Syncing'}
             </span>
           </div>

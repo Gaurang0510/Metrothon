@@ -49,7 +49,7 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
   return (
     <section
       aria-labelledby="my-bookings-heading"
-      className="card-surface rounded-2xl p-5 flex flex-col gap-4"
+      className="glass-card rounded-[26px] p-5 sm:p-6 flex flex-col gap-4"
     >
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#e5eae7]">
         <div className="flex items-center gap-2.5">
@@ -230,30 +230,30 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
       {/* QR Pass Modal */}
       {qrModalBooking && (
         <div
-          className="fixed inset-0 z-[650] bg-[#102a2a]/55 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[650] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="qr-ticket-title"
           onClick={() => setQrModalBooking(null)}
         >
           <div
-            className="w-full max-w-sm bg-white border border-[#e5eae7] rounded-2xl shadow-[var(--shadow-elevated)] overflow-hidden animate-fade-up"
+            className="w-full max-w-sm glass-strong rounded-[26px] overflow-hidden animate-fade-up"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#102a2a] text-white px-5 py-4 flex items-start justify-between gap-2">
+            <div className="bg-[var(--pe-surface-muted)] border-b border-[var(--pe-border)] text-[var(--pe-ink)] px-5 py-4 flex items-start justify-between gap-2">
               <div>
                 <h3 id="qr-ticket-title" className="text-title-md font-mono">
                   {qrModalBooking.id}
                 </h3>
-                <p className="text-label-sm text-white/75">{qrModalBooking.laneName}</p>
+                <p className="text-label-sm text-[var(--pe-ink-muted)]">{qrModalBooking.laneName}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setQrModalBooking(null)}
                 aria-label={t('common.close')}
-                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10"
+                className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]"
               >
-                <X className="w-5 h-5" aria-hidden="true" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 

@@ -37,7 +37,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[700] bg-[#102a2a]/55 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[700] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-center justify-center p-4"
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -45,7 +45,7 @@ export function ConfirmDialog({
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-md bg-white border border-[#e5eae7] rounded-2xl p-6 shadow-[var(--shadow-elevated)] animate-fade-up flex flex-col gap-4"
+        className="w-full max-w-md glass-strong rounded-[26px] p-6 animate-fade-up flex flex-col gap-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">
@@ -79,7 +79,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="px-4 py-2 rounded-lg border border-[#e5eae7] bg-white text-label-md text-[#172b2a] hover:bg-[#f2f6f3] transition-colors"
+            className="px-4 py-2 rounded-full glass-pill text-label-md text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
           >
             {cancelLabel}
           </button>
@@ -87,10 +87,10 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={`px-4 py-2 rounded-lg text-label-md text-white transition-colors disabled:opacity-50 ${
+            className={`px-5 py-2 rounded-full text-label-md transition-colors disabled:opacity-50 ${
               tone === 'danger'
-                ? 'bg-[#dc2626] hover:bg-[#b91c1c]'
-                : 'bg-[#087f5b] hover:bg-[#06694b]'
+                ? 'bg-[#dc2626] hover:bg-[#b91c1c] text-white'
+                : 'glass-cta'
             }`}
           >
             {busy ? 'Working...' : confirmLabel}

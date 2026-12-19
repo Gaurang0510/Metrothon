@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useOnboarding } from '../context/OnboardingContext';
 import type { OnboardingRole } from '../context/OnboardingContext';
+import { Stepper } from './ui/Stepper';
 
 interface TourStep {
   title: string;
@@ -188,29 +189,28 @@ export function OnboardingTour() {
   const total = meta.steps.length;
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === total - 1;
-  const progressPct = Math.round(((stepIndex + 1) / total) * 100);
 
   return (
     <div
-      className="fixed inset-0 z-[750] bg-[#102a2a]/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[750] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-title"
       onClick={() => closeTour(true)}
     >
       <div
-        className="w-full sm:max-w-lg bg-white border border-[#e5eae7] rounded-t-3xl sm:rounded-2xl shadow-[var(--shadow-elevated)] overflow-hidden animate-fade-up"
+        className="w-full sm:max-w-lg glass-strong rounded-t-[28px] sm:rounded-[26px] overflow-hidden animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top dark brand header bar */}
-        <div className="bg-[#102a2a] text-white px-5 py-4 flex items-center justify-between gap-3">
+        {/* Top glass header bar */}
+        <div className="bg-[var(--pe-surface-muted)] border-b border-[var(--pe-border)] text-[var(--pe-ink)] px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#087f5b] text-white font-bold text-sm">
+            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#10b981] text-[#062118] font-bold text-sm">
               P
             </span>
             <div>
-              <p className="text-label-sm text-[#a7f3d0]">{meta.label}</p>
-              <p className="text-[11px] text-white/75 tabular-nums">
+              <p className="text-label-sm font-semibold text-[#10b981]">{meta.label}</p>
+              <p className="text-[11px] text-[var(--pe-ink-muted)] tabular-nums">
                 Step {stepIndex + 1} of {total}
               </p>
             </div>
@@ -219,18 +219,20 @@ export function OnboardingTour() {
             type="button"
             onClick={() => closeTour(true)}
             aria-label="Skip guide"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-label-sm text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-pill text-label-sm text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)] transition-colors"
           >
             <span>Skip</span>
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Progress strip */}
-        <div className="w-full h-1 bg-[#e5eae7]">
-          <div
-            className="h-full bg-[#10b981] transition-[width] duration-300"
-            style={{ width: `${progressPct}%` }}
+        {/* Connected Stepper */}
+        <div className="px-5 py-3 bg-[var(--pe-surface-muted)]/50 border-b border-[var(--pe-border)]">
+          <Stepper
+            compact
+            activeIndex={stepIndex}
+            onStepClick={(idx) => setStepIndex(idx)}
+            steps={meta.steps.map((s, idx) => ({ id: `step-${idx}`, label: s.title }))}
           />
         </div>
 
@@ -285,7 +287,7 @@ export function OnboardingTour() {
                   if (isLast) closeTour(true);
                   else setStepIndex((i) => Math.min(total - 1, i + 1));
                 }}
-                className="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-[#087f5b] text-white text-label-md hover:bg-[#06694b] transition-colors"
+                className="inline-flex items-center gap-1 px-5 py-2 text-label-md glass-cta"
               >
                 <span>{isLast ? 'Finish' : 'Next'}</span>
                 {!isLast && <ChevronRight className="w-4 h-4" aria-hidden="true" />}
