@@ -1,5 +1,5 @@
-import type { PersistedStore, SeedLane } from '../types.ts';
-import { CHECKIN_DURATION_MS } from '../types.ts';
+import type { PersistedStore, SeedLane } from './types.ts';
+import { CHECKIN_DURATION_MS } from './types.ts';
 
 export function createSeedLanes(nowMs: number = Date.now()): SeedLane[] {
   const min = 60 * 1000;

@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express from 'express';
 import type { Request, Response } from 'express';
 import fs from 'node:fs';
@@ -20,8 +20,8 @@ import type {
   VehicleType,
   WhatsAppRequest,
   WhatsAppResponse,
-} from './src/types.ts';
-import { AREA_CENTERS, CHECKIN_DURATION_MS, PARKING_RETENTION_DAYS } from './src/types.ts';
+} from '../../shared/types.ts';
+import { AREA_CENTERS, CHECKIN_DURATION_MS, PARKING_RETENTION_DAYS } from '../../shared/types.ts';
 import {
   computeDashboardKPIs,
   computeLaneState,
@@ -30,25 +30,34 @@ import {
   haversineDistanceMeters,
   isRuleLegalOnParity,
   recommendBestLane,
-} from './src/lib/occupancy.ts';
+} from '../../shared/occupancy.ts';
 import {
   calculateBookingCharge,
   MAX_BOOKING_MINUTES,
   MIN_BOOKING_MINUTES,
   normalizeVehicleReg,
-} from './src/lib/bookings.ts';
-import { createInitialStore } from './src/lib/seedData.ts';
-import { GullyPassDB } from './src/lib/db.ts';
+} from '../../shared/bookings.ts';
+import { createInitialStore } from '../../shared/seedData.ts';
+import { GullyPassDB } from './db.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '../..');
+dotenv.config({ path: path.resolve(PROJECT_ROOT, '.env') });
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 const PORT = Number(process.env.PORT ?? 3000);
 const isProduction = process.env.NODE_ENV === 'production';
+const ALLOWED_ORIGINS = new Set(
+  (process.env.CLIENT_ORIGIN ?? 'http://localhost:5173,http://127.0.0.1:5173')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+);
 
 // Initialize Firebase Admin solely for stateless ID token verification (no IAM needed)
 let firebaseAdminAuth: ReturnType<typeof getFirebaseAdminAuth> | null = null;
 try {
-  const fbConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  const fbConfigPath = path.resolve(PROJECT_ROOT, 'firebase-applet-config.json');
   if (fs.existsSync(fbConfigPath)) {
     const fbConfig = JSON.parse(fs.readFileSync(fbConfigPath, 'utf-8')) as { projectId?: string };
     if (fbConfig.projectId && fbConfig.projectId !== 'remixed-project-id') {
@@ -62,7 +71,7 @@ try {
   console.warn('[Firebase Admin] Token verifier unavailable:', err instanceof Error ? err.message : String(err));
 }
 
-const DATA_DIR = path.resolve(__dirname, 'data');
+const DATA_DIR = path.resolve(__dirname, '../data');
 const STORE_PATH = path.resolve(DATA_DIR, 'gullypass-store.json');
 
 const VALID_REPORT_STATUSES = new Set<CaptainReportStatus>(['EMPTY', 'HALF', 'FULL']);
@@ -321,6 +330,20 @@ async function startServer(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
+  app.use((req: Request, res: Response, next) => {
+    const origin = req.headers.origin;
+    if (origin && ALLOWED_ORIGINS.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   app.get('/api/stream', (req: Request, res: Response) => {
     expireStaleCheckIns();
@@ -1660,20 +1683,18 @@ async function startServer(): Promise<void> {
     });
   });
 
-  if (!isProduction) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get(/.*/, (_req: Request, res: Response) => {
-      res.sendFile(path.resolve(distPath, 'index.html'));
-    });
+  if (isProduction) {
+    const distPath = path.resolve(PROJECT_ROOT, 'client/dist');
+    if (fs.existsSync(distPath)) {
+      app.use(express.static(distPath));
+      app.get(/.*/, (_req: Request, res: Response) => {
+        res.sendFile(path.resolve(distPath, 'index.html'));
+      });
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`GullyPass server running on http://localhost:${PORT}`);
+    console.log(`GullyPass API server running on http://localhost:${PORT}`);
   });
 }
 

@@ -18,7 +18,7 @@ import type {
   VehicleType,
   WhatsAppRequest,
   WhatsAppResponse,
-} from '../types';
+} from '../../../shared/types';
 
 const MY_CHECKIN_KEY = 'gullypass_my_checkin_id';
 const MY_BOOKINGS_KEY = 'gullypass_driver_bookings_v1';

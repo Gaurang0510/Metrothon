@@ -1,4 +1,4 @@
-import type { VehicleType } from '../types.ts';
+import type { VehicleType } from './types.ts';
 
 export const MIN_BOOKING_MINUTES = 30;
 export const MAX_BOOKING_MINUTES = 720; // 12 hours

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Award, X, CheckCircle2 } from 'lucide-react';
-import type { RewardClaim } from '../types';
+import type { RewardClaim } from '../../../shared/types';
 
 function formatClockTime(timestamp: number): string {
   try {

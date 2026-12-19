@@ -18,13 +18,13 @@ import type {
   SeedLane,
   TelecomOperator,
   VehicleType,
-} from '../types.ts';
-import { PARKING_RETENTION_MS } from '../types.ts';
+} from '../../shared/types.ts';
+import { PARKING_RETENTION_MS } from '../../shared/types.ts';
 import {
   calculateExpiryPenalty,
   calculateOverstayPenalty,
   GRACE_PERIOD_MINUTES,
-} from './bookings.ts';
+} from '../../shared/bookings.ts';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;

@@ -9,7 +9,7 @@ import type {
   ParkingRule,
   SeedLane,
   VehicleType,
-} from '../types.ts';
+} from './types.ts';
 
 // Confidence-weighted occupancy model constants
 const W_CAPTAIN = 0.58;

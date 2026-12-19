@@ -32,8 +32,8 @@
       "oddRuleText": "Divider (West) curb parking legal",
       "evenRuleMr": "दुकानांच्या बाजूला (पूर्व) पार्किंग सुरू",
       "oddRuleMr": "दुभाजकाच्या बाजूला (पश्चिम) पार्किंग सुरू",
-      "captainStatus": "EMPTY",
-      "lastReportedAt": 1797621588240
+      "captainStatus": "HALF",
+      "lastReportedAt": 1797658958464
     },
     {
       "id": "central-bazaar-service",
@@ -281,36 +281,120 @@
       "lastReportedAt": 1797620748240
     }
   ],
-  "checkIns": [
-    {
-      "id": "chk-seed-1",
-      "laneId": "variety-square-2",
-      "laneName": "Variety Square Side Lane 2",
-      "vehicleType": "2W",
-      "driverLabel": "MH-31 Activa",
-      "createdAt": 1797620748240,
-      "expiresAt": 1797624348240
-    },
-    {
-      "id": "chk-seed-2",
-      "laneId": "central-bazaar-service",
-      "laneName": "Central Bazaar Rd Service Lane",
-      "vehicleType": "4W",
-      "driverLabel": "MH-31 Compact SUV",
-      "createdAt": 1797620328240,
-      "expiresAt": 1797623928240
-    },
-    {
-      "id": "chk-seed-3",
-      "laneId": "residency-rd-north",
-      "laneName": "Residency Rd North Pocket",
-      "vehicleType": "4W",
-      "driverLabel": "MH-49 Sedan",
-      "createdAt": 1797621288240,
-      "expiresAt": 1797624888240
-    }
-  ],
+  "checkIns": [],
   "events": [
+    {
+      "id": "evt-1797658958472-etei4",
+      "category": "REPORT",
+      "title": "Rajesh Deshmukh marked Variety Square Side Lane 2 as HALF",
+      "detail": "Sitabuldi · GP-NGP-101",
+      "laneId": "variety-square-2",
+      "timestamp": 1797658958472
+    },
+    {
+      "id": "evt-1797658938625-31o3m",
+      "category": "CHECKIN",
+      "title": "QR Approved by Rajesh Deshmukh",
+      "detail": "MH31AB1234 · Variety Square Side Lane 2 (BKG-F7E3F650)",
+      "laneId": "variety-square-2",
+      "timestamp": 1797658938625
+    },
+    {
+      "id": "evt-1797658894201-au775",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-F7E3F650 confirmed at Variety Square Side Lane 2",
+      "detail": "MH31AB1234 (2W) · 120m · ₹20",
+      "laneId": "variety-square-2",
+      "timestamp": 1797658894201
+    },
+    {
+      "id": "evt-1797658749526-zuz56",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-CFE156DD confirmed at Modi No. 3 Market Spur",
+      "detail": "MH31AB1234 (2W) · 60m · ₹10",
+      "laneId": "modi-no3-spur",
+      "timestamp": 1797658749526
+    },
+    {
+      "id": "evt-1797658719111-92i67",
+      "category": "CHECKOUT",
+      "title": "Driver checked out from Modi No. 3 Market Spur",
+      "detail": "2W spot released immediately",
+      "laneId": "modi-no3-spur",
+      "timestamp": 1797658719111
+    },
+    {
+      "id": "evt-1797658695338-3gn0m",
+      "category": "CHECKIN",
+      "title": "Driver checked in at Modi No. 3 Market Spur",
+      "detail": "2W · Sitabuldi · Auto-expires in 60m",
+      "laneId": "modi-no3-spur",
+      "timestamp": 1797658695338
+    },
+    {
+      "id": "evt-1797658135112-eh1sc",
+      "category": "WHATSAPP",
+      "title": "WhatsApp lookup matched Modi No. 3 Market Spur",
+      "detail": "2W · 79m away · 11 free",
+      "laneId": "modi-no3-spur",
+      "timestamp": 1797658135112
+    },
+    {
+      "id": "evt-1797658135085-81ggo",
+      "category": "CHECKOUT",
+      "title": "Booking BKG-11AED4D4 cancelled",
+      "detail": "Variety Square Side Lane 2 slot released",
+      "laneId": "variety-square-2",
+      "timestamp": 1797658135085
+    },
+    {
+      "id": "evt-1797658135066-tmlpx",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-11AED4D4 confirmed at Variety Square Side Lane 2",
+      "detail": "MH-31-QA-9002 (2W) · 60m · ₹10",
+      "laneId": "variety-square-2",
+      "timestamp": 1797658135066
+    },
+    {
+      "id": "evt-1797658113980-payei",
+      "category": "WHATSAPP",
+      "title": "WhatsApp lookup matched Modi No. 3 Market Spur",
+      "detail": "2W · 79m away · 11 free",
+      "laneId": "modi-no3-spur",
+      "timestamp": 1797658113980
+    },
+    {
+      "id": "evt-1797658113914-tnlp4",
+      "category": "CHECKIN",
+      "title": "Reservation BKG-8A8F0692 confirmed at Variety Square Side Lane 2",
+      "detail": "MH-31-QA-9001 (2W) · 60m · ₹10",
+      "laneId": "variety-square-2",
+      "timestamp": 1797658113914
+    },
+    {
+      "id": "evt-1797656870924-0ulgd",
+      "category": "AUTO_EXPIRE",
+      "title": "Auto-released expired pass at Residency Rd North Pocket",
+      "detail": "4W · 60m timer elapsed",
+      "laneId": "residency-rd-north",
+      "timestamp": 1797656870924
+    },
+    {
+      "id": "evt-1797656870920-yfelf",
+      "category": "AUTO_EXPIRE",
+      "title": "Auto-released expired pass at Central Bazaar Rd Service Lane",
+      "detail": "4W · 60m timer elapsed",
+      "laneId": "central-bazaar-service",
+      "timestamp": 1797656870920
+    },
+    {
+      "id": "evt-1797656870916-rjhyk",
+      "category": "AUTO_EXPIRE",
+      "title": "Auto-released expired pass at Variety Square Side Lane 2",
+      "detail": "2W · 60m timer elapsed",
+      "laneId": "variety-square-2",
+      "timestamp": 1797656870916
+    },
     {
       "id": "evt-1797623916552-ls99t",
       "category": "CHECKOUT",
@@ -432,7 +516,7 @@
     }
   ],
   "parityOverride": "AUTO",
-  "weeklyUpdateCount": 14,
+  "weeklyUpdateCount": 15,
   "weeklyTarget": 14,
   "rewardAmount": 50,
   "claims": []
