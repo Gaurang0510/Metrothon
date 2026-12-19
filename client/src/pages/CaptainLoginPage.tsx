@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, IdCard, KeyRound, ShieldCheck, Smartphone, Use
 import type { CaptainShift, TelecomOperator } from '../../../shared/types';
 import { useGullyPass } from '../context/GullyPassContext';
 import { useI18n } from '../i18n';
+import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { auth, firebaseProjectId } from '../lib/firebase';
 
 const SHIFTS: CaptainShift[] = [
@@ -13,8 +14,6 @@ const SHIFTS: CaptainShift[] = [
   'Evening (2pm-9pm)',
   'Full Day (8am-8pm)',
 ];
-
-const OPERATORS: TelecomOperator[] = ['Jio', 'Airtel', 'Vi', 'BSNL'];
 
 interface CaptainLoginPageProps {
   compact?: boolean;
@@ -55,7 +54,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
     verifyCaptainFirebaseToken,
     registerCaptain,
   } = useGullyPass();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const recaptchaContainerId = `firebase-recaptcha-${reactId}`;
 
@@ -85,7 +84,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
   const [regIdLast4, setRegIdLast4] = useState('');
   const [regAddress, setRegAddress] = useState('');
   const [regEmergency, setRegEmergency] = useState('');
-  const [regOperator, setRegOperator] = useState<TelecomOperator>('Jio');
+  const [regOperator] = useState<TelecomOperator>('Jio');
   const [regError, setRegError] = useState('');
   const [regBusy, setRegBusy] = useState(false);
 
@@ -663,7 +662,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
               >
                 {lanes.map((lane) => (
                   <option key={lane.id} value={lane.id}>
-                    {lane.name} ({lane.area})
+                    {getLaneName(lane, locale)} ({getAreaLabel(lane.area, locale)})
                   </option>
                 ))}
               </select>
@@ -719,26 +718,6 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
                 placeholder="Street, Ward, Nagpur"
                 className="bg-light-surface-container-low border border-light-outline-variant rounded-sm px-3 py-2 text-body-md text-light-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-secondary"
               />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <span className="text-label-sm text-light-on-surface">{t('captainLogin.operator')} *</span>
-              <div className="grid grid-cols-4 gap-2">
-                {OPERATORS.map((op) => (
-                  <button
-                    key={op}
-                    type="button"
-                    onClick={() => setRegOperator(op)}
-                    className={`py-2 rounded-sm text-label-sm border transition-colors ${
-                      regOperator === op
-                        ? 'bg-status-legal-container border-status-legal text-on-status-legal-container'
-                        : 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface hover:bg-light-surface-container'
-                    }`}
-                  >
-                    {op}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {regError && (

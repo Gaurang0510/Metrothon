@@ -824,7 +824,9 @@ async function createApp(): Promise<express.Express> {
       const idProofLast4 = sanitizeText(req.body?.idProofLast4, 10).replace(/\D/g, '');
       const address = sanitizeText(req.body?.address, 180);
       const emergencyContact = normalizeMobile(req.body?.emergencyContact);
-      const upiOperator = req.body?.upiOperator as TelecomOperator;
+      const upiOperator: TelecomOperator = VALID_OPERATORS.has(req.body?.upiOperator)
+        ? (req.body.upiOperator as TelecomOperator)
+        : 'Jio';
 
       if (fullName.length < 3) {
         res.status(400).json({ error: 'Please enter the captain full name (min 3 characters).' });
@@ -857,10 +859,6 @@ async function createApp(): Promise<express.Express> {
       }
       if (!/^[6-9]\d{9}$/.test(emergencyContact)) {
         res.status(400).json({ error: 'Enter a valid 10-digit emergency contact number.' });
-        return;
-      }
-      if (!VALID_OPERATORS.has(upiOperator)) {
-        res.status(400).json({ error: 'Please select a valid telecom operator.' });
         return;
       }
 
@@ -1335,7 +1333,9 @@ async function createApp(): Promise<express.Express> {
       const idProofLast4 = sanitizeText(req.body?.idProofLast4, 10).replace(/\D/g, '');
       const address = sanitizeText(req.body?.address, 180);
       const emergencyContact = normalizeMobile(req.body?.emergencyContact);
-      const upiOperator = req.body?.upiOperator as TelecomOperator;
+      const upiOperator: TelecomOperator = VALID_OPERATORS.has(req.body?.upiOperator)
+        ? (req.body.upiOperator as TelecomOperator)
+        : 'Jio';
 
       if (fullName.length < 3 || !/^[6-9]\d{9}$/.test(mobile) || idProofLast4.length !== 4 || !/^[6-9]\d{9}$/.test(emergencyContact)) {
         res.status(400).json({ error: 'Please complete all required Captain fields accurately.' });
