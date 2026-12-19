@@ -524,6 +524,24 @@
   left: 0;
 }
 
+/* Mobile safe-area & horizontal pill scrolling helpers */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Smooth touch scrolling for tables & tab strips on phones */
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Skeleton shimmer */
 @keyframes parkease-shimmer {
   0% {

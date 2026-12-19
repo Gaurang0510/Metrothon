@@ -1,6 +1,17 @@
 import { useState } from 'react';
-import { AlertTriangle, Check, Copy, QrCode, Ticket, X } from 'lucide-react';
-import type { DriverLocalBooking } from '../../../shared/types';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  ExternalLink,
+  Footprints,
+  Map as MapIcon,
+  Navigation,
+  QrCode,
+  Ticket,
+  X,
+} from 'lucide-react';
+import type { ComputedLane, DriverLocalBooking } from '../../../shared/types';
 import { formatDurationLabel } from '../../../shared/bookings';
 import { useGullyPass } from '../context/GullyPassContext';
 import { useI18n } from '../i18n';
@@ -23,8 +34,25 @@ function formatSlot(ts: number): string {
   }
 }
 
-export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
-  const { myBookings, markBookingArrived, cancelBooking, completeBooking, payBookingPenalty } =
+function buildDirectionsUrl(
+  lane: ComputedLane | undefined,
+  fallbackLaneName: string,
+  mode: 'driving' | 'walking'
+): string {
+  const destination = lane
+    ? `${lane.center[0]},${lane.center[1]}`
+    : encodeURIComponent(`${fallbackLaneName}, Nagpur`);
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${mode}`;
+}
+
+export function DriverBookingsSection({
+  nowMs,
+  onShowOnMap,
+}: {
+  nowMs: number;
+  onShowOnMap?: (laneId: string) => void;
+}) {
+  const { state, myBookings, markBookingArrived, cancelBooking, completeBooking, payBookingPenalty } =
     useGullyPass();
   const { t } = useI18n();
   const [qrModalBooking, setQrModalBooking] = useState<DriverLocalBooking | null>(null);
@@ -35,6 +63,10 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
   const unpaidTotal = myBookings
     .filter((b) => b.penaltyStatus === 'UNPAID')
     .reduce((sum, b) => sum + (b.penaltyInr || 0), 0);
+
+  const laneById = new Map<string, ComputedLane>(
+    (state?.lanes ?? []).map((lane) => [lane.id, lane])
+  );
 
   const handleCopyToken = async (booking: DriverLocalBooking) => {
     try {
@@ -49,23 +81,23 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
   return (
     <section
       aria-labelledby="my-bookings-heading"
-      className="glass-card rounded-[26px] p-5 sm:p-6 flex flex-col gap-4"
+      className="glass-card rounded-[26px] p-4 sm:p-6 flex flex-col gap-4"
     >
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#e5eae7]">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--pe-border)]">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#ecfdf5] text-[#087f5b] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-full bg-[var(--pe-free-bg)] border border-[var(--pe-free-border)] text-[#10b981] flex items-center justify-center shrink-0">
             <Ticket className="w-4 h-4" aria-hidden="true" />
           </div>
           <div>
-            <h2 id="my-bookings-heading" className="text-title-md text-[#172b2a]">
+            <h2 id="my-bookings-heading" className="text-title-md text-[var(--pe-ink)]">
               {t('driver.myBookings')}
             </h2>
-            <p className="text-[11px] text-[#64748b]">
-              Saved on this device for quick QR access and status tracking
+            <p className="text-[11px] text-[var(--pe-ink-muted)]">
+              Saved on this device — navigate to park or find your parked vehicle anytime
             </p>
           </div>
         </div>
-        <span className="px-2.5 py-0.5 rounded-full bg-[#f0f4f1] border border-[#e5eae7] text-label-sm font-semibold text-[#172b2a] tabular-nums">
+        <span className="px-2.5 py-0.5 rounded-full glass-inset text-label-sm font-semibold text-[var(--pe-ink)] tabular-nums shrink-0">
           {myBookings.length}
         </span>
       </div>
@@ -73,7 +105,7 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
       {unpaidTotal > 0 && (
         <div
           role="alert"
-          className="bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] rounded-xl px-4 py-3 flex items-start gap-2.5 text-label-sm"
+          className="bg-[var(--pe-err-bg)] border border-[var(--pe-err-border)] text-[var(--pe-err-ink)] rounded-2xl px-4 py-3 flex items-start gap-2.5 text-label-sm"
         >
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <div>
@@ -92,23 +124,31 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
           description={t('driver.noBookings')}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {myBookings.map((bkg) => {
+            const lane = laneById.get(bkg.laneId);
             const remainingMin = Math.max(0, Math.round((bkg.endTime - nowMs) / 60000));
             const canCancel =
               bkg.status === 'CONFIRMED' || bkg.status === 'AWAITING_VERIFICATION';
             const canComplete = bkg.status === 'APPROVED' || bkg.status === 'ACTIVE';
+            const isFindingVehicle =
+              bkg.status === 'APPROVED' ||
+              bkg.status === 'ACTIVE' ||
+              bkg.status === 'COMPLETED';
+            const navMode = isFindingVehicle ? 'walking' : 'driving';
+            const navUrl = buildDirectionsUrl(lane, bkg.laneName, navMode);
+            const navLabel = isFindingVehicle ? 'Find Vehicle' : 'Navigate';
             const hasPenalty = bkg.penaltyStatus !== 'NONE' && bkg.penaltyInr > 0;
             const isBusy = busyId === bkg.id;
 
             return (
               <article
                 key={bkg.id}
-                className="rounded-xl border border-[#e5eae7] bg-[#f7f9f7]/60 p-4 flex flex-col justify-between gap-3"
+                className="glass-inset rounded-[22px] p-4 flex flex-col justify-between gap-3"
               >
                 <div className="flex flex-col gap-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-label-md text-[#102a2a] font-bold">
+                    <span className="font-mono text-label-md text-[var(--pe-ink)] font-bold">
                       {bkg.id}
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -117,10 +157,10 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums border ${
                             bkg.penaltyStatus === 'UNPAID'
-                              ? 'bg-[#fef2f2] border-[#fecaca] text-[#991b1b]'
+                              ? 'bg-[var(--pe-err-bg)] border-[var(--pe-err-border)] text-[var(--pe-err-ink)]'
                               : bkg.penaltyStatus === 'PAID'
-                                ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#065f46]'
-                                : 'bg-[#f1f5f9] border-[#cbd5e1] text-[#334155]'
+                                ? 'bg-[var(--pe-free-bg)] border-[var(--pe-free-border)] text-[var(--pe-free-ink)]'
+                                : 'bg-[var(--pe-surface-subtle)] border-[var(--pe-border)] text-[var(--pe-ink-muted)]'
                           }`}
                         >
                           {bkg.penaltyStatus === 'UNPAID'
@@ -132,16 +172,16 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
                       )}
                     </div>
                   </div>
-                  <p className="text-body-md font-semibold text-[#172b2a]">
+                  <p className="text-body-md font-semibold text-[var(--pe-ink)]">
                     {bkg.laneName}{' '}
-                    <span className="font-mono text-label-sm font-medium text-[#64748b]">
+                    <span className="font-mono text-label-sm font-medium text-[var(--pe-ink-muted)]">
                       · {bkg.vehicleReg} ({bkg.vehicleType})
                     </span>
                   </p>
-                  <p className="text-label-sm text-[#64748b] tabular-nums">
+                  <p className="text-label-sm text-[var(--pe-ink-muted)] tabular-nums">
                     {formatSlot(bkg.startTime)} → {formatSlot(bkg.endTime)} (
                     {formatDurationLabel(bkg.durationMinutes)}) ·{' '}
-                    <strong className="text-[#172b2a]">₹{bkg.amountInr}</strong>
+                    <strong className="text-[var(--pe-ink)]">₹{bkg.amountInr}</strong>
                     {remainingMin > 0 &&
                     (bkg.status === 'CONFIRMED' ||
                       bkg.status === 'AWAITING_VERIFICATION' ||
@@ -151,19 +191,56 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
                       : ''}
                   </p>
                   {hasPenalty && bkg.penaltyReason && (
-                    <p className="text-[11px] text-[#dc2626]">{bkg.penaltyReason}</p>
+                    <p className="text-[11px] text-[#ef4444]">{bkg.penaltyReason}</p>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#e5eae7]">
+                {/* Primary Actions: Show QR + Navigate / Find Vehicle + Show on Map */}
+                <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-[var(--pe-border)]">
                   <button
                     type="button"
                     onClick={() => setQrModalBooking(bkg)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#e5eae7] text-label-sm font-semibold text-[#172b2a] hover:bg-[#edf2ee]"
+                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
                   >
-                    <QrCode className="w-3.5 h-3.5 text-[#087f5b]" aria-hidden="true" />
+                    <QrCode className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
                     <span>Show QR</span>
                   </button>
+
+                  <a
+                    href={navUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={
+                      isFindingVehicle
+                        ? `Walking directions to find your vehicle at ${bkg.laneName}`
+                        : `Navigate to parking at ${bkg.laneName}`
+                    }
+                    className={`min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-label-sm font-semibold transition-all ${
+                      isFindingVehicle || bkg.status === 'CONFIRMED' || bkg.status === 'AWAITING_VERIFICATION'
+                        ? 'glass-cta'
+                        : 'rounded-full glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
+                    }`}
+                  >
+                    {isFindingVehicle ? (
+                      <Footprints className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{navLabel}</span>
+                    <ExternalLink className="w-3 h-3 opacity-75 shrink-0" aria-hidden="true" />
+                  </a>
+
+                  {onShowOnMap && (
+                    <button
+                      type="button"
+                      onClick={() => onShowOnMap(bkg.laneId)}
+                      aria-label={`Locate ${bkg.laneName} on live map`}
+                      title="Show on live map"
+                      className="min-h-[38px] min-w-[38px] rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
+                    >
+                      <MapIcon className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
+                    </button>
+                  )}
 
                   {bkg.penaltyStatus === 'UNPAID' && bkg.penaltyInr > 0 && (
                     <button
@@ -174,7 +251,7 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
                         await payBookingPenalty(bkg.id, bkg.qrToken);
                         setBusyId(null);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-[#dc2626] text-white text-label-sm font-semibold hover:bg-[#b91c1c] tabular-nums disabled:opacity-50"
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#dc2626] text-white text-label-sm font-semibold hover:bg-[#b91c1c] tabular-nums disabled:opacity-50"
                     >
                       {t('penalty.payBtn', { amount: bkg.penaltyInr })}
                     </button>
@@ -189,7 +266,7 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
                         await markBookingArrived(bkg.id, bkg.qrToken);
                         setBusyId(null);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-[#102a2a] text-white text-label-sm font-semibold hover:bg-[#172b2a] disabled:opacity-50"
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-full glass-cta-emerald text-label-sm font-semibold disabled:opacity-50"
                     >
                       {t('booking.markArrived')}
                     </button>
@@ -204,7 +281,7 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
                         await completeBooking(bkg.id, bkg.qrToken);
                         setBusyId(null);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-[#087f5b] text-white text-label-sm font-semibold hover:bg-[#06694b] disabled:opacity-50"
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-full glass-cta-emerald text-label-sm font-semibold disabled:opacity-50"
                     >
                       {t('booking.completeParking')}
                     </button>
@@ -215,7 +292,7 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
                       type="button"
                       disabled={isBusy}
                       onClick={() => setCancelTarget(bkg)}
-                      className="ml-auto px-3 py-1.5 rounded-lg border border-[#e5eae7] bg-white text-label-sm text-[#64748b] hover:text-[#dc2626] hover:border-[#fecaca] disabled:opacity-50"
+                      className="ml-auto min-h-[38px] px-3 py-1.5 rounded-full glass-pill text-label-sm text-[var(--pe-ink-muted)] hover:text-[#ef4444] disabled:opacity-50"
                     >
                       {t('booking.cancelBooking')}
                     </button>
@@ -227,64 +304,96 @@ export function DriverBookingsSection({ nowMs }: { nowMs: number }) {
         </div>
       )}
 
-      {/* QR Pass Modal */}
-      {qrModalBooking && (
-        <div
-          className="fixed inset-0 z-[650] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="qr-ticket-title"
-          onClick={() => setQrModalBooking(null)}
-        >
+      {/* QR Pass Modal (includes direct Navigate / Find Vehicle button!) */}
+      {qrModalBooking && (() => {
+        const modalLane = laneById.get(qrModalBooking.laneId);
+        const modalIsWalking =
+          qrModalBooking.status === 'APPROVED' ||
+          qrModalBooking.status === 'ACTIVE' ||
+          qrModalBooking.status === 'COMPLETED';
+        const modalNavUrl = buildDirectionsUrl(
+          modalLane,
+          qrModalBooking.laneName,
+          modalIsWalking ? 'walking' : 'driving'
+        );
+
+        return (
           <div
-            className="w-full max-w-sm glass-strong rounded-[26px] overflow-hidden animate-fade-up"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[650] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="qr-ticket-title"
+            onClick={() => setQrModalBooking(null)}
           >
-            <div className="bg-[var(--pe-surface-muted)] border-b border-[var(--pe-border)] text-[var(--pe-ink)] px-5 py-4 flex items-start justify-between gap-2">
-              <div>
-                <h3 id="qr-ticket-title" className="text-title-md font-mono">
-                  {qrModalBooking.id}
-                </h3>
-                <p className="text-label-sm text-[var(--pe-ink-muted)]">{qrModalBooking.laneName}</p>
+            <div
+              className="w-full max-w-sm glass-strong rounded-[26px] overflow-hidden animate-fade-up"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="bg-[var(--pe-surface-muted)] border-b border-[var(--pe-border)] text-[var(--pe-ink)] px-5 py-4 flex items-start justify-between gap-2">
+                <div>
+                  <h3 id="qr-ticket-title" className="text-title-md font-mono">
+                    {qrModalBooking.id}
+                  </h3>
+                  <p className="text-label-sm text-[var(--pe-ink-muted)]">
+                    {qrModalBooking.laneName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQrModalBooking(null)}
+                  aria-label={t('common.close')}
+                  className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setQrModalBooking(null)}
-                aria-label={t('common.close')}
-                className="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)]"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
 
-            <div className="p-6 flex flex-col items-center gap-4">
-              <BookingStatusBadge status={qrModalBooking.status} />
-              <QrCodeDisplay bookingId={qrModalBooking.id} qrToken={qrModalBooking.qrToken} size={205} />
+              <div className="p-6 flex flex-col items-center gap-4">
+                <BookingStatusBadge status={qrModalBooking.status} />
+                <QrCodeDisplay bookingId={qrModalBooking.id} qrToken={qrModalBooking.qrToken} size={205} />
 
-              <button
-                type="button"
-                onClick={() => handleCopyToken(qrModalBooking)}
-                className="inline-flex items-center gap-1.5 text-label-sm text-[#087f5b] hover:underline font-mono font-semibold"
-              >
-                {copiedId === qrModalBooking.id ? (
-                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>
-                  {copiedId === qrModalBooking.id
-                    ? 'Token copied'
-                    : `Copy token: ${qrModalBooking.qrToken.slice(0, 12)}...`}
-                </span>
-              </button>
+                <a
+                  href={modalNavUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 text-label-md glass-cta"
+                >
+                  {modalIsWalking ? (
+                    <Footprints className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Navigation className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {modalIsWalking ? 'Walk to Parked Vehicle' : 'Navigate to Parking'}
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-80 shrink-0" aria-hidden="true" />
+                </a>
 
-              <p className="text-label-sm text-[#64748b] text-center leading-relaxed">
-                {t('booking.qrHint')}
-              </p>
+                <button
+                  type="button"
+                  onClick={() => handleCopyToken(qrModalBooking)}
+                  className="inline-flex items-center gap-1.5 text-label-sm text-[#10b981] hover:underline font-mono font-semibold"
+                >
+                  {copiedId === qrModalBooking.id ? (
+                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {copiedId === qrModalBooking.id
+                      ? 'Token copied'
+                      : `Copy token: ${qrModalBooking.qrToken.slice(0, 12)}...`}
+                  </span>
+                </button>
+
+                <p className="text-label-sm text-[var(--pe-ink-muted)] text-center leading-relaxed">
+                  {t('booking.qrHint')}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Cancel Confirmation Dialog */}
       <ConfirmDialog

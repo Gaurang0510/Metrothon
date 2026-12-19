@@ -126,16 +126,16 @@ export function TopNav() {
             )}
           </button>
 
-          {/* Help / Guide button */}
+          {/* Help / Guide button (desktop; mobile uses bottom nav) */}
           <button
             type="button"
             onClick={openHelp}
             aria-label="Help and guided tour"
             title="Help and guided tour"
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-all"
+            className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-all"
           >
             <HelpCircle className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Help</span>
+            <span>Help</span>
           </button>
 
           {/* Language Switcher */}
@@ -158,11 +158,20 @@ export function TopNav() {
             </select>
           </div>
 
-          {/* Mobile Menu Toggle */}
+          {/* Live dot on compact mobile header */}
+          <span
+            className={`md:hidden inline-flex w-2.5 h-2.5 rounded-full ${
+              connected ? 'bg-[#10b981]' : 'bg-[#f59e0b]'
+            }`}
+            title={connected ? 'Live updates connected' : 'Syncing'}
+            aria-label={connected ? 'Live updates connected' : 'Syncing'}
+          />
+
+          {/* Mobile Menu Toggle (only for Demo route & rule details on mobile) */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileMenuOpen}
             className="md:hidden w-9 h-9 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink)]"
           >

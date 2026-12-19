@@ -2,7 +2,9 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { GullyPassProvider, useGullyPass } from './context/GullyPassContext';
 import { OnboardingProvider } from './context/OnboardingContext';
+import { PermissionsProvider } from './context/PermissionsContext';
 import { TopNav } from './components/TopNav';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { OnboardingTour } from './components/OnboardingTour';
 import { HelpModal } from './components/HelpModal';
 import { DriverPage } from './pages/DriverPage';
@@ -24,7 +26,7 @@ function ToastBanner() {
 
   return (
     <div
-      className="fixed bottom-5 right-4 left-4 sm:left-auto z-[800] sm:max-w-sm animate-fade-up"
+      className="fixed bottom-20 md:bottom-5 right-4 left-4 sm:left-auto z-[800] sm:max-w-sm animate-fade-up"
       role="status"
       aria-live="polite"
     >
@@ -66,7 +68,7 @@ function AppShell() {
           <span>{error} — retrying connection automatically.</span>
         </div>
       )}
-      <main id="main-content" className="flex-1" tabIndex={-1}>
+      <main id="main-content" className="flex-1 pb-24 md:pb-6" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<DriverPage />} />
           <Route path="/captain" element={<CaptainPage />} />
@@ -76,6 +78,7 @@ function AppShell() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      <MobileBottomNav />
       <OnboardingTour />
       <HelpModal />
       <ToastBanner />
@@ -87,9 +90,11 @@ export default function App() {
   return (
     <BrowserRouter>
       <GullyPassProvider>
-        <OnboardingProvider>
-          <AppShell />
-        </OnboardingProvider>
+        <PermissionsProvider>
+          <OnboardingProvider>
+            <AppShell />
+          </OnboardingProvider>
+        </PermissionsProvider>
       </GullyPassProvider>
     </BrowserRouter>
   );
