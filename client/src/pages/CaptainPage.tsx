@@ -319,9 +319,9 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
         </div>
       </section>
 
-      {/* Workspace Tabs (full mode) */}
+      {/* Workspace Tabs (horizontally scrollable on small phones) */}
       {!compact && (
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-light-surface-container-low border border-light-outline-variant self-start">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 rounded-full glass-inset w-full sm:w-auto sm:self-start">
           <button
             type="button"
             onClick={() => setActiveTab('STATUS')}

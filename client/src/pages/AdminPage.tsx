@@ -652,7 +652,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <section className="lg:col-span-9 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-3 overflow-x-auto">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center p-0.5 rounded-sm bg-light-surface-container-low border border-light-outline-variant gap-0.5">
+              <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center p-1 rounded-full glass-inset gap-0.5 max-w-full">
                 <button
                   type="button"
                   onClick={() => setDataTab('LANES')}

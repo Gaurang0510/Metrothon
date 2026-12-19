@@ -229,7 +229,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
           />
         </div>
 
-        <div className="p-5 sm:p-6 max-h-[76vh] overflow-y-auto">
+        <div className="p-4 sm:p-6 pb-safe max-h-[76vh] overflow-y-auto">
           {confirmed ? (
             <div className="flex flex-col items-center gap-4 text-center">
               <div className="w-full bg-[#ecfdf5] border border-[#a7f3d0] text-[#065f46] rounded-xl p-3 flex flex-wrap items-center justify-center gap-2 text-label-md">
