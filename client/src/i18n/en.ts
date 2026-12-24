@@ -450,6 +450,25 @@ export const en = {
   'driver.highContrast': 'High contrast / No blur',
   'admin.printQr': 'Printable Lane QR Signboards',
   'admin.print': 'Print QR',
+
+  // Step 8: Voice assistant
+  'voice.speak': 'Speak',
+  'voice.listening': 'Listening...',
+  'voice.privacy': 'We only listen while you press the button. Your voice is not saved.',
+  'voice.heard': 'Heard:',
+  'voice.yesSearch': 'Yes, search',
+  'voice.tryAgain': 'Try again',
+  'voice.replay': 'Replay',
+  'voice.mute': 'Mute voice',
+  'voice.unmute': 'Unmute voice',
+  'voice.unsupported': "Voice isn't supported on this phone. Use the buttons.",
+  'voice.errNoSpeech': 'No speech heard. Please try again.',
+  'voice.errDenied': 'Microphone permission denied.',
+  'voice.errNetwork': 'Network needed for voice recognition.',
+  'voice.errTimeout': 'Timed out after 8 seconds. Try again.',
+  'voice.askVehicle': 'Two-wheeler or four-wheeler?',
+  'voice.askArea': 'Near you or Sitabuldi?',
+  'voice.answerSpoken': 'Park at {lane}, {dist} meters away, about {spots} spots open.',
 } as const;
 
 export type TranslationKey = keyof typeof en;

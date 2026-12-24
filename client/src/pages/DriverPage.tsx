@@ -36,6 +36,7 @@ import { NagpurMap } from '../components/NagpurMap';
 import { ReserveSlotModal } from '../components/ReserveSlotModal';
 import { HowItWorksModal } from '../components/HowItWorksModal';
 import { LanePhotoGallery } from '../components/LanePhotoGallery';
+import { VoiceAssistantBar } from '../components/VoiceAssistantBar';
 import { DriverBookingsSection } from '../components/DriverBookingsSection';
 import { LaneStatusPill, OccupancyBar } from '../components/ui/StatusPill';
 import { FeeBadge } from '../components/ui/FeeBadge';
@@ -147,6 +148,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [pickerStep, setPickerStep] = useState<'LANG' | 'VEHICLE'>('LANG');
   const [showMore, setShowMore] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  const [voiceAnswer, setVoiceAnswer] = useState<string | null>(null);
   const [highContrast, setHighContrast] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('gullypass_reduced_effects_v1') === '1';
@@ -594,6 +596,33 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
       {/* One-Answer Hero Card */}
       {!compact && setupDone && (
+        <>
+        <VoiceAssistantBar
+          lastSpokenAnswer={voiceAnswer}
+          onApplySearch={({ area, vehicleType: nextVeh, freeOnly: nextFree, nearMe }) => {
+            setSelectedArea(area);
+            setVehicleType(nextVeh);
+            setFreeOnly(nextFree);
+            if (nearMe) void handleFindNearest();
+            const freePool = state.lanes.filter((l) => l.feeType === 'free');
+            const pool = nextFree ? freePool : state.lanes;
+            const match =
+              recommendBestLane(pool, nextVeh, area, originPoint[0], originPoint[1]) ??
+              recommendBestLane(state.lanes, nextVeh, area, originPoint[0], originPoint[1]);
+            if (match) {
+              setSelectedLaneId(match.id);
+              const spots = nextVeh === '2W' ? match.free2W : match.free4W;
+              const dist = Math.round(laneDistances.get(match.id) ?? 0);
+              setVoiceAnswer(
+                t('voice.answerSpoken', {
+                  lane: getLaneName(match, locale),
+                  dist,
+                  spots,
+                })
+              );
+            }
+          }}
+        />
         <section
           aria-label={t('hero.parkHere')}
           className="glass-strong rounded-[26px] p-5 sm:p-6 flex flex-col gap-3.5 border border-[#10b981]/30"
@@ -735,6 +764,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             </button>
           </div>
         </section>
+        </>
       )}
 
       {/* Live Nagpur Bento Pulse Strip (Desktop & Tablet) */}
