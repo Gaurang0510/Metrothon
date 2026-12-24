@@ -29,7 +29,7 @@ import { haversineDistanceMeters, recommendBestLane } from '../../../shared/occu
 import { useGullyPass } from '../context/GullyPassContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { usePermissions } from '../context/PermissionsContext';
-import { useI18n } from '../i18n';
+import { LOCALE_OPTIONS, useI18n } from '../i18n';
 import { getAreaLabel, getLaneLandmark, getLaneName } from '../i18n/locations';
 import { NagpurMap } from '../components/NagpurMap';
 import { ReserveSlotModal } from '../components/ReserveSlotModal';
@@ -100,6 +100,27 @@ function findNearestFreeLane(
   return best;
 }
 
+const VEHICLE_STORAGE_KEY = 'gullypass_vehicle_v1';
+const SETUP_DONE_KEY = 'gullypass_setup_done_v1';
+
+function readInitialVehicle(): VehicleType {
+  try {
+    const saved = window.localStorage.getItem(VEHICLE_STORAGE_KEY);
+    if (saved === '2W' || saved === '4W') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return '2W';
+}
+
+function readSetupDone(): boolean {
+  try {
+    return window.localStorage.getItem(SETUP_DONE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function DriverPage({ compact = false }: { compact?: boolean }) {
   const { state, myCheckIn, checkIn, checkOut } = useGullyPass();
   const { maybeAutoOpen, openTour } = useOnboarding();
@@ -114,10 +135,32 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     stopWatchingLocation,
     openPermissionsDrawer,
   } = usePermissions();
-  const { t, locale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
 
   const [selectedArea, setSelectedArea] = useState<'ALL' | AreaId>('ALL');
-  const [vehicleType, setVehicleType] = useState<VehicleType>('2W');
+  const [vehicleType, setVehicleTypeState] = useState<VehicleType>(() => readInitialVehicle());
+  const [setupDone, setSetupDone] = useState<boolean>(() => readSetupDone());
+  const [pickerStep, setPickerStep] = useState<'LANG' | 'VEHICLE'>('LANG');
+  const [showMore, setShowMore] = useState(false);
+
+  const setVehicleType = (next: VehicleType) => {
+    setVehicleTypeState(next);
+    try {
+      window.localStorage.setItem(VEHICLE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const completeSetup = (nextVehicle: VehicleType) => {
+    setVehicleType(nextVehicle);
+    setSetupDone(true);
+    try {
+      window.localStorage.setItem(SETUP_DONE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches());
@@ -189,7 +232,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
   const recommended = useMemo(() => {
     if (!state) return null;
-    return recommendBestLane(state.lanes, vehicleType, selectedArea, originPoint[0], originPoint[1]);
+    const freeCandidates = state.lanes.filter((l) => l.feeType === 'free');
+    return (
+      recommendBestLane(freeCandidates, vehicleType, selectedArea, originPoint[0], originPoint[1]) ??
+      recommendBestLane(state.lanes, vehicleType, selectedArea, originPoint[0], originPoint[1])
+    );
   }, [state, vehicleType, selectedArea, originPoint]);
 
   const laneDistances = useMemo(() => {
@@ -404,8 +451,193 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         </div>
       )}
 
+      {/* First-load Language & Vehicle Picker */}
+      {!compact && !setupDone && (
+        <section
+          aria-label={t('picker.chooseLang')}
+          className="glass-strong rounded-[26px] p-5 sm:p-6 flex flex-col gap-4 border border-[#10b981]/30"
+        >
+          {pickerStep === 'LANG' ? (
+            <>
+              <h1 className="text-title-lg text-[var(--pe-ink)]">{t('picker.chooseLang')}</h1>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {LOCALE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => {
+                      setLocale(opt.code);
+                      setPickerStep('VEHICLE');
+                    }}
+                    className={`min-h-[56px] px-4 py-3 rounded-2xl text-base font-bold border transition-all ${
+                      locale === opt.code
+                        ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                        : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <h1 className="text-title-lg text-[var(--pe-ink)]">{t('picker.chooseVehicle')}</h1>
+                <button
+                  type="button"
+                  onClick={() => setPickerStep('LANG')}
+                  className="min-h-[44px] px-3 text-label-sm font-semibold text-[var(--pe-ink-muted)] underline"
+                >
+                  {t('common.back')}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => completeSetup('2W')}
+                  className="min-h-[56px] px-4 py-3 rounded-2xl glass-cta text-base font-bold flex items-center justify-center gap-2"
+                >
+                  <Bike className="w-5 h-5" aria-hidden="true" />
+                  <span>{t('picker.twoWheeler')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => completeSetup('4W')}
+                  className="min-h-[56px] px-4 py-3 rounded-2xl glass-pill text-base font-bold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] flex items-center justify-center gap-2"
+                >
+                  <Car className="w-5 h-5 text-[#10b981]" aria-hidden="true" />
+                  <span>{t('picker.fourWheeler')}</span>
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {/* One-Answer Hero Card */}
+      {!compact && setupDone && (
+        <section
+          aria-label={t('hero.parkHere')}
+          className="glass-strong rounded-[26px] p-5 sm:p-6 flex flex-col gap-3.5 border border-[#10b981]/30"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-label-sm text-[var(--pe-ink-muted)]">
+              <span className="font-semibold text-[var(--pe-ink)]">
+                {LOCALE_OPTIONS.find((o) => o.code === locale)?.label} ·{' '}
+                {vehicleType === '2W' ? t('picker.twoWheeler') : t('picker.fourWheeler')}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPickerStep('LANG');
+                  setSetupDone(false);
+                }}
+                className="min-h-[44px] px-2 text-label-sm font-semibold text-[#10b981] underline"
+              >
+                {t('picker.change')}
+              </button>
+            </div>
+            {recommended && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <FeeBadge feeType={recommended.feeType} compact />
+                {recommended.feeType === 'free' && (
+                  <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    {t('hero.freePreferred')}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {recommended ? (
+            <>
+              <div>
+                <p className="text-label-sm font-bold uppercase tracking-wide text-[#10b981]">
+                  {t('hero.parkHere')}
+                </p>
+                <h1 className="font-headline text-2xl sm:text-3xl font-extrabold text-[var(--pe-ink)] mt-0.5 leading-tight">
+                  {getLaneName(recommended, locale)}
+                </h1>
+                <p className="text-body-md text-[var(--pe-ink-muted)] mt-1.5">
+                  {t('hero.metersAway', { m: Math.round(laneDistances.get(recommended.id) ?? 0) })} ·{' '}
+                  {t('hero.aboutSpots', {
+                    n: vehicleType === '2W' ? recommended.free2W : recommended.free4W,
+                  })}{' '}
+                  · {t('hero.updatedAgo', { min: recommended.minutesSinceUpdate })} (
+                  {recommended.minutesSinceUpdate < 60
+                    ? t('hero.confirmedByCaptain')
+                    : t('hero.estimatedHour')}
+                  )
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <a
+                  href={recommended.googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 min-w-[200px] min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 glass-cta text-base font-bold"
+                >
+                  <Navigation className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>{t('hero.navigateMaps')}</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMore(true);
+                    setMobileView('MAP');
+                    window.setTimeout(() => {
+                      document.getElementById('driver-map-section')?.scrollIntoView({ behavior: 'smooth' });
+                    }, 80);
+                  }}
+                  className="min-h-[48px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full glass-pill text-label-md font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
+                >
+                  <MapIcon className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                  <span>{t('hero.openMap')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMore(true);
+                    setMobileView('LIST');
+                    window.setTimeout(() => {
+                      document.getElementById('driver-lanes-section')?.scrollIntoView({ behavior: 'smooth' });
+                    }, 80);
+                  }}
+                  className="min-h-[48px] px-3 py-2 text-label-md font-semibold text-[#10b981] underline"
+                >
+                  {t('hero.otherLanes')}
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-body-md text-[var(--pe-ink-muted)]">{t('driver.noOpenLegal')}</p>
+          )}
+
+          <div className="pt-1 border-t border-[var(--pe-border)] flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setShowMore((v) => !v)}
+              className="min-h-[44px] inline-flex items-center gap-1.5 text-label-md font-semibold text-[var(--pe-ink)] hover:text-[#10b981]"
+            >
+              <span>{showMore ? t('hero.less') : t('hero.more')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleFindNearest}
+              disabled={locating}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)]"
+            >
+              <LocateFixed className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
+              <span>{locating ? t('driver.locating') : t('driver.nearest')}</span>
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Live Nagpur Bento Pulse Strip (Desktop & Tablet) */}
-      {!compact && (
+      {!compact && showMore && (
         <div className="hidden md:block">
           <BentoGrid>
             <BentoCard
@@ -1078,7 +1310,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       )}
 
       {/* Main Split Discovery Area */}
+      {(compact || showMore) && (
       <div
+        id="driver-lanes-section"
         className={
           compact ? 'flex flex-col gap-3' : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'
         }
@@ -1281,6 +1515,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
         {/* Interactive Glass Map Frame */}
         <div
+          id="driver-map-section"
           className={
             compact
               ? 'w-full'
@@ -1311,9 +1546,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           )}
         </div>
       </div>
+      )}
 
       {/* Reservations & QR Passes */}
-      {!compact && (
+      {!compact && showMore && (
         <DriverBookingsSection
           nowMs={nowMs}
           onShowOnMap={(laneId) => {
@@ -1329,10 +1565,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         onClose={() => setReserveTarget(null)}
       />
 
-      {/* Lane Details Drawer (shadcn/Vaul-style sheet on mobile, right glass drawer on desktop) */}
+      {/* Lane Details Bottom Sheet */}
       <Drawer
         open={Boolean(detailLane)}
         onClose={() => setDetailLane(null)}
+        side="bottom"
         title={detailLane ? getLaneName(detailLane, locale) : ''}
         subtitle={detailLane ? `${getAreaLabel(detailLane.area, locale)} · ${getLaneLandmark(detailLane, locale)}` : ''}
         footer={

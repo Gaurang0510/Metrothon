@@ -41,7 +41,9 @@ export function Drawer({
 
   return (
     <div
-      className="fixed inset-0 z-[680] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-end md:items-stretch md:justify-end"
+      className={`fixed inset-0 z-[680] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-end ${
+        isBottom ? 'justify-center' : 'md:items-stretch md:justify-end'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -51,7 +53,7 @@ export function Drawer({
         onClick={(e) => e.stopPropagation()}
         className={`glass-strong flex flex-col overflow-hidden animate-fade-up ${
           isBottom
-            ? 'w-full max-h-[88vh] rounded-t-[28px] border-t'
+            ? 'w-full md:max-w-2xl max-h-[88vh] rounded-t-[28px] border-t'
             : 'w-full max-h-[90vh] rounded-t-[28px] md:rounded-t-none md:rounded-l-[28px] md:h-full md:max-h-screen md:w-[440px] md:border-l'
         }`}
       >

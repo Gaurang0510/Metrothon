@@ -399,6 +399,25 @@ export const en = {
   'admin.feeVerified': 'Fee Verified',
   'driver.shareWhatsApp': 'Share on WhatsApp',
   'driver.reportIssue': 'Report',
+
+  // Step 3: One-answer home & pickers
+  'picker.chooseLang': 'Choose your language',
+  'picker.chooseVehicle': 'What are you parking?',
+  'picker.twoWheeler': 'Two-wheeler (Bike / Scooter)',
+  'picker.fourWheeler': 'Four-wheeler (Car)',
+  'picker.change': 'Change',
+  'hero.parkHere': 'Park here',
+  'hero.metersAway': '{m} m',
+  'hero.aboutSpots': 'about {n} spots',
+  'hero.updatedAgo': 'updated {min} min ago',
+  'hero.confirmedByCaptain': 'confirmed by lane captain',
+  'hero.estimatedHour': 'estimated for this hour',
+  'hero.navigateMaps': 'Navigate in Google Maps',
+  'hero.otherLanes': 'Other lanes',
+  'hero.freePreferred': 'Free public parking preferred',
+  'hero.more': 'More (Map, Stats & Bookings)',
+  'hero.less': 'Show less',
+  'hero.openMap': 'Open Map',
 } as const;
 
 export type TranslationKey = keyof typeof en;
