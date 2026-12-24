@@ -865,17 +865,19 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      disabled={!canCheckIn || checkingInId === lane.id}
-                      onClick={() => handleMapCheckIn(lane, vehicleType)}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
-                      <span>{checkingInId === lane.id ? '...' : t('driver.parkedHere')}</span>
-                    </button>
+                    {lane.feeType === 'free' && (
+                      <button
+                        type="button"
+                        disabled={!canCheckIn || checkingInId === lane.id}
+                        onClick={() => handleMapCheckIn(lane, vehicleType)}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
+                        <span>{checkingInId === lane.id ? '...' : t('driver.parkedHere')}</span>
+                      </button>
+                    )}
 
-                    {myCheckIn && myCheckIn.laneId === lane.id && (
+                    {lane.feeType === 'free' && myCheckIn && myCheckIn.laneId === lane.id && (
                       <button
                         type="button"
                         onClick={() => checkOut(myCheckIn.id)}

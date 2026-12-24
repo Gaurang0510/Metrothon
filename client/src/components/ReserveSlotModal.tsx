@@ -16,13 +16,13 @@ import {
   formatDurationLabel,
   normalizeVehicleReg,
 } from '../../../shared/bookings';
+import { getCalendarParity, isRuleLegalOnParity } from '../../../shared/occupancy';
 import { useGullyPass } from '../context/GullyPassContext';
 import type { AvailabilityResult } from '../context/GullyPassContext';
 import { useI18n } from '../i18n';
 import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { QrCodeDisplay } from './QrCodeDisplay';
 import { BookingStatusBadge } from './BookingStatusBadge';
-import { Calendar } from './ui/Calendar';
 import { Stepper } from './ui/Stepper';
 
 interface ReserveSlotModalProps {
@@ -332,22 +332,50 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                     </div>
                   </div>
 
-                  {/* Interactive Odd/Even Calendar + Start Time */}
+                  {/* 2-Day Date Picker: Today & Tomorrow only */}
                   <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-label-sm font-semibold text-[var(--pe-ink)]">
-                        {t('booking.date')}
-                      </span>
-                      <span className="font-mono text-[11px] font-semibold text-[#10b981] tabular-nums">
-                        {dateStr}
-                      </span>
+                    <span className="text-label-sm font-semibold text-[var(--pe-ink)]">
+                      {t('booking.date')}
+                    </span>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {([
+                        { key: 'today', label: 'Today', offset: 0 },
+                        { key: 'tomorrow', label: 'Tomorrow', offset: 1 },
+                      ] as const).map((opt) => {
+                        const d = new Date();
+                        d.setDate(d.getDate() + opt.offset);
+                        const val = toDateInputValue(d);
+                        const parity = opt.offset === 0 ? (lane.isLegalToday ? 'LEGAL' : 'RESTRICTED') : (isRuleLegalOnParity(lane.rule, getCalendarParity(d)) ? 'LEGAL' : 'RESTRICTED');
+                        const selected = dateStr === val;
+                        const dayText = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => setDateStr(val)}
+                            className={`flex flex-col items-start gap-0.5 p-3 rounded-xl border text-left transition-all ${
+                              selected
+                                ? 'bg-[#ecfdf5] border-[#087f5b] text-[#065f46] shadow-xs'
+                                : 'bg-white border-[#e5eae7] text-[#172b2a] hover:bg-[#f7f9f7]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between w-full gap-1">
+                              <span className="font-semibold text-label-md">{opt.label}</span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                                  parity === 'LEGAL'
+                                    ? 'bg-[#10b981]/15 text-[#065f46]'
+                                    : 'bg-[#ef4444]/15 text-[#991b1b]'
+                                }`}
+                              >
+                                {parity === 'LEGAL' ? 'Legal' : 'Closed'}
+                              </span>
+                            </div>
+                            <span className="text-label-sm opacity-80 tabular-nums">{dayText}</span>
+                          </button>
+                        );
+                      })}
                     </div>
-                    <Calendar
-                      value={dateStr}
-                      onChange={setDateStr}
-                      minDate={new Date()}
-                      laneRule={lane.rule}
-                    />
                   </div>
 
                   <div className="flex flex-col gap-1">

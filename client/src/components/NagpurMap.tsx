@@ -193,25 +193,27 @@ function LanePopupCard({
             <span>{t('driver.reserveSlot')}</span>
           </button>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <div className={lane.feeType === 'free' ? 'grid grid-cols-2 gap-2' : 'flex'}>
           <a
             href={lane.googleMapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] whitespace-nowrap"
+            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] whitespace-nowrap"
           >
             <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{t('common.maps')}</span>
           </a>
-          <button
-            type="button"
-            disabled={!canCheckInHere || !onCheckIn}
-            onClick={() => onCheckIn?.(lane, checkinVehicle)}
-            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
-            <span>{t('common.checkIn')}</span>
-          </button>
+          {lane.feeType === 'free' && (
+            <button
+              type="button"
+              disabled={!canCheckInHere || !onCheckIn}
+              onClick={() => onCheckIn?.(lane, checkinVehicle)}
+              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
+              <span>{t('common.checkIn')}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

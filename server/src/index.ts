@@ -379,6 +379,88 @@ async function allowPublicPost(
   return !wait;
 }
 
+function isWithinBookingWindow(startTimeMs: number, nowMs: number = Date.now()): { ok: boolean; isToday: boolean; error?: string } {
+  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+  const nowIst = new Date(nowMs + IST_OFFSET_MS);
+  const startOfTodayMs =
+    Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate()) - IST_OFFSET_MS;
+  const endOfTodayMs = startOfTodayMs + 24 * 60 * 60 * 1000;
+  const endOfTomorrowMs = startOfTodayMs + 48 * 60 * 60 * 1000;
+
+  if (startTimeMs < nowMs - 10 * 60 * 1000) {
+    return { ok: false, isToday: true, error: 'Booking start time cannot be in the past.' };
+  }
+  if (startTimeMs >= endOfTomorrowMs) {
+    return {
+      ok: false,
+      isToday: false,
+      error: 'Reservations are only allowed for Today and Tomorrow.',
+    };
+  }
+  return { ok: true, isToday: startTimeMs < endOfTodayMs };
+}
+
+async function computeBookingSlotAvailability(
+  laneId: string,
+  vehicleType: VehicleType,
+  startTime: number,
+  endTime: number
+): Promise<{
+  isLegalForDate: boolean;
+  slotParity: 'ODD' | 'EVEN';
+  capacity: number;
+  overlapping: number;
+  freeSlots: number;
+  durationMinutes: number;
+  amountInr: number;
+  windowError?: string;
+}> {
+  const nowMs = Date.now();
+  const windowCheck = isWithinBookingWindow(startTime, nowMs);
+  const durationMinutes = Math.round((endTime - startTime) / 60000);
+  const slotParity = getEffectiveDateParityForSlot(startTime);
+  const snapshot = await buildSnapshot(nowMs);
+  const computedLane = snapshot.lanes.find((l) => l.id === laneId)!;
+  const isLegalForDate = isRuleLegalOnParity(computedLane.rule, slotParity);
+  const capacity = vehicleType === '2W' ? computedLane.capacity2W : computedLane.capacity4W;
+  const overlapping = await db.countOverlappingBookings(laneId, vehicleType, startTime, endTime);
+  const amountInr = calculateBookingCharge(vehicleType, durationMinutes);
+
+  if (!windowCheck.ok || !isLegalForDate) {
+    return {
+      isLegalForDate,
+      slotParity,
+      capacity,
+      overlapping,
+      freeSlots: 0,
+      durationMinutes,
+      amountInr,
+      windowError: windowCheck.error,
+    };
+  }
+
+  let freeSlots = Math.max(0, capacity - overlapping);
+  if (windowCheck.isToday) {
+    // Keep Today's reservation capacity consistent with live map occupancy
+    const liveFree = vehicleType === '2W' ? computedLane.free2W : computedLane.free4W;
+    const todayBookings = (await db.listTodayActiveBookings(nowMs)).filter(
+      (b) => b.laneId === laneId && b.vehicleType === vehicleType
+    ).length;
+    const nonBookingOccupied = Math.max(0, capacity - liveFree - todayBookings);
+    freeSlots = Math.max(0, capacity - nonBookingOccupied - overlapping);
+  }
+
+  return {
+    isLegalForDate,
+    slotParity,
+    capacity,
+    overlapping,
+    freeSlots,
+    durationMinutes,
+    amountInr,
+  };
+}
+
 function getEffectiveDateParityForSlot(startTimeMs: number): 'ODD' | 'EVEN' {
   const targetDate = new Date(startTimeMs);
   const now = new Date();
@@ -716,24 +798,22 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         return;
       }
 
-      const durationMinutes = Math.round((endTime - startTime) / 60000);
-      const slotParity = getEffectiveDateParityForSlot(startTime);
-      const isLegalForDate = isRuleLegalOnParity(lane.rule, slotParity);
-      const capacity = vehicleType === '2W' ? lane.capacity2W : lane.capacity4W;
-      const overlapping = await db.countOverlappingBookings(lane.id, vehicleType, startTime, endTime);
-      const freeSlots = isLegalForDate ? Math.max(0, capacity - overlapping) : 0;
-      const amountInr = calculateBookingCharge(vehicleType, durationMinutes);
+      const avail = await computeBookingSlotAvailability(lane.id, vehicleType, startTime, endTime);
+      if (avail.windowError) {
+        res.status(400).json({ error: avail.windowError });
+        return;
+      }
 
       res.json({
         ok: true,
-        available: isLegalForDate && freeSlots > 0,
-        isLegalForDate,
-        slotParity,
-        capacity,
-        overlapping,
-        freeSlots,
-        durationMinutes,
-        amountInr,
+        available: avail.isLegalForDate && avail.freeSlots > 0,
+        isLegalForDate: avail.isLegalForDate,
+        slotParity: avail.slotParity,
+        capacity: avail.capacity,
+        overlapping: avail.overlapping,
+        freeSlots: avail.freeSlots,
+        durationMinutes: avail.durationMinutes,
+        amountInr: avail.amountInr,
       });
     })
   );
@@ -779,13 +859,8 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         return;
       }
 
-      const now = Date.now();
       if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
         res.status(400).json({ error: 'End time must be after start time.' });
-        return;
-      }
-      if (startTime < now - 10 * 60 * 1000) {
-        res.status(400).json({ error: 'Booking start time cannot be in the past.' });
         return;
       }
       const durationMinutes = Math.round((endTime - startTime) / 60000);
@@ -796,10 +871,14 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         return;
       }
 
-      const slotParity = getEffectiveDateParityForSlot(startTime);
-      if (!isRuleLegalOnParity(lane.rule, slotParity)) {
+      const avail = await computeBookingSlotAvailability(lane.id, vehicleType, startTime, endTime);
+      if (avail.windowError) {
+        res.status(400).json({ error: avail.windowError });
+        return;
+      }
+      if (!avail.isLegalForDate) {
         res.status(409).json({
-          error: `${lane.name} is restricted on ${slotParity} dates under the Odd/Even rule.`,
+          error: `${lane.name} is restricted on ${avail.slotParity} dates under the Odd/Even rule.`,
         });
         return;
       }
@@ -820,16 +899,14 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         return;
       }
 
-      const capacity = vehicleType === '2W' ? lane.capacity2W : lane.capacity4W;
-      const overlapping = await db.countOverlappingBookings(lane.id, vehicleType, startTime, endTime);
-      if (overlapping >= capacity) {
+      if (avail.freeSlots <= 0) {
         res.status(409).json({
-          error: `All ${capacity} ${vehicleType} slots are reserved during this time window.`,
+          error: `No ${vehicleType} spots remain available during this time window.`,
         });
         return;
       }
 
-      const amountInr = calculateBookingCharge(vehicleType, durationMinutes);
+      const amountInr = avail.amountInr;
       const { booking, qrToken } = await db.createBooking({
         laneId: lane.id,
         laneName: lane.name,
@@ -1844,6 +1921,12 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       const computedLane = snapshotBefore.lanes.find((l) => l.id === laneId);
       if (!computedLane) {
         res.status(404).json({ error: 'Lane not found.' });
+        return;
+      }
+      if (computedLane.feeType !== 'free') {
+        res.status(403).json({
+          error: 'This is a paid parking lane. Please use Reserve Slot instead of free check-in.',
+        });
         return;
       }
       if (!computedLane.isLegalToday) {
