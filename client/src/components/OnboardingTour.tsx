@@ -140,7 +140,7 @@ const ROLE_META: Record<OnboardingRole, { label: string; steps: TourStep[] }> = 
     label: 'Admin Guide',
     steps: [
       {
-        title: 'Real-time Nagpur digital twin',
+        title: 'Real-time Nagpur live parking view',
         body: 'Monitor live utilization, active 60-minute check-ins, average confidence, and open legal lanes across Sitabuldi, Dharampeth, and Sadar.',
         icon: <Map className="w-6 h-6" aria-hidden="true" />,
       },

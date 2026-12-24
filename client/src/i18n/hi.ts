@@ -134,7 +134,7 @@ export const hi: Record<TranslationKey, string> = {
   'captain.rejectReason': 'अस्वीकृति कारण (वैकल्पिक)',
   'captain.laneRestricted': 'कैप्टन केवल अपनी निर्धारित लेन की बुकिंग सत्यापित कर सकते हैं।',
 
-  'admin.title': 'ट्रैफिक कंट्रोल डिजिटल ट्विन',
+  'admin.title': 'ट्रैफिक कंट्रोल लाइव व्यू',
   'admin.subtitle': 'ग्लोबल नियम बदलने से ड्राइवर, कैप्टन और मैप तुरंत अपडेट होते हैं।',
   'admin.resetDemo': 'डेमो रीसेट',
   'admin.utilization': 'उपयोग',
@@ -207,10 +207,10 @@ export const hi: Record<TranslationKey, string> = {
   'common.ago': '{min} मि पहले',
   'common.minWalk': '{min} मि पैदल',
 
-  'laneStatus.GREEN': 'उपलब्ध',
-  'laneStatus.YELLOW': 'सीमित जगह',
-  'laneStatus.RED': 'भरा है',
-  'laneStatus.DISABLED': 'नियम से बंद',
+  'laneStatus.GREEN': 'काफ़ी जगह',
+  'laneStatus.YELLOW': 'भर रही है',
+  'laneStatus.RED': 'भरी है',
+  'laneStatus.DISABLED': 'आज बंद',
 
   'driver.heroTitle': 'नागपुर में वैध पार्किंग खोजें',
   'driver.spotsFree': '{vehicle} जगह खाली',
@@ -400,4 +400,12 @@ export const hi: Record<TranslationKey, string> = {
   'hero.more': 'और देखें (नक्शा, आंकड़े और बुकिंग)',
   'hero.less': 'कम दिखाएं',
   'hero.openMap': 'नक्शा खोलें',
+
+  'rule.oddToday': 'आज विषम तारीख है: केवल विषम नंबर वाली बाजू में पार्क करें',
+  'rule.evenToday': 'आज सम तारीख है: केवल सम नंबर वाली बाजू में पार्क करें',
+  'howItWorks.btn': 'यह कैसे काम करता है',
+  'howItWorks.title': 'GullyPass कैसे काम करता है',
+  'howItWorks.line1': '1. हम आपके पास की सबसे अच्छी खुली साइड लेन दिखाते हैं (मुफ़्त सार्वजनिक लेन पहले)।',
+  'howItWorks.line2': '2. Google Maps में रास्ता देखें, और पार्क करने पर "मैं यहाँ पार्क हूँ" दबाएं।',
+  'howItWorks.line3': '3. आज की सम/विषम तारीख के नियम से बंद लेन "आज बंद" दिखती हैं। निकलते समय "मैं जा रहा हूँ" दबाएं।',
 };

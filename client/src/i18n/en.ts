@@ -140,7 +140,7 @@ export const en = {
   'captain.laneRestricted': 'Captains can only update and verify bookings for their assigned lane.',
 
   // Admin Dashboard
-  'admin.title': 'Traffic Control Digital Twin',
+  'admin.title': 'Traffic Control Live View',
   'admin.subtitle': 'Global rule toggle updates Driver, Captain, and Map views in real time.',
   'admin.resetDemo': 'Reset Demo',
   'admin.utilization': 'Utilization',
@@ -217,10 +217,10 @@ export const en = {
   'common.minWalk': '{min} min walk',
 
   // Lane status pills
-  'laneStatus.GREEN': 'Available',
-  'laneStatus.YELLOW': 'Limited',
+  'laneStatus.GREEN': 'Plenty',
+  'laneStatus.YELLOW': 'Filling',
   'laneStatus.RED': 'Full',
-  'laneStatus.DISABLED': 'Closed (Rule)',
+  'laneStatus.DISABLED': 'Closed today',
 
   // Driver page extended
   'driver.heroTitle': 'Find legal parking in Nagpur',
@@ -418,6 +418,15 @@ export const en = {
   'hero.more': 'More (Map, Stats & Bookings)',
   'hero.less': 'Show less',
   'hero.openMap': 'Open Map',
+
+  // Step 4: Plain wording & How it works
+  'rule.oddToday': 'Today is an odd date: park on the odd-numbered side only',
+  'rule.evenToday': 'Today is an even date: park on the even-numbered side only',
+  'howItWorks.btn': 'How it works',
+  'howItWorks.title': 'How GullyPass works',
+  'howItWorks.line1': '1. We show the best open side lane near you (free public lanes first).',
+  'howItWorks.line2': '2. Tap Navigate in Google Maps, then tap "I Parked Here" when you park.',
+  'howItWorks.line3': '3. Lanes closed by today\'s odd/even date rule are marked Closed today. Tap "I\'m leaving" when you go.',
 } as const;
 
 export type TranslationKey = keyof typeof en;

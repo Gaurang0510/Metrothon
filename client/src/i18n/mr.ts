@@ -134,7 +134,7 @@ export const mr: Record<TranslationKey, string> = {
   'captain.rejectReason': 'नाकारण्याचे कारण (ऐच्छिक)',
   'captain.laneRestricted': 'कॅप्टन फक्त त्यांच्या नेमलेल्या लेनची बुकिंग मंजूर करू शकतात.',
 
-  'admin.title': 'ट्रॅफिक कंट्रोल डिजिटल ट्विन',
+  'admin.title': 'ट्रॅफिक कंट्रोल लाइव्ह व्ह्यू',
   'admin.subtitle': 'ग्लोबल नियम बदलल्यास ड्रायव्हर, कॅप्टन आणि मॅप लगेच अपडेट होतात.',
   'admin.resetDemo': 'डेमो रीसेट',
   'admin.utilization': 'वापर',
@@ -207,10 +207,10 @@ export const mr: Record<TranslationKey, string> = {
   'common.ago': '{min} मि पूर्वी',
   'common.minWalk': '{min} मि चालणे',
 
-  'laneStatus.GREEN': 'उपलब्ध',
-  'laneStatus.YELLOW': 'मर्यादित जागा',
+  'laneStatus.GREEN': 'भरपूर जागा',
+  'laneStatus.YELLOW': 'भरत आहे',
   'laneStatus.RED': 'पूर्ण भरले',
-  'laneStatus.DISABLED': 'नियमानुसार बंद',
+  'laneStatus.DISABLED': 'आज बंद',
 
   'driver.heroTitle': 'नागपूरमध्ये वैध पार्किंग शोधा',
   'driver.spotsFree': '{vehicle} जागा मोकळ्या',
@@ -400,4 +400,12 @@ export const mr: Record<TranslationKey, string> = {
   'hero.more': 'अधिक पहा (नकाशा, आकडेवारी व बुकिंग)',
   'hero.less': 'कमी दाखवा',
   'hero.openMap': 'नकाशा उघडा',
+
+  'rule.oddToday': 'आज विषम तारीख आहे: फक्त विषम क्रमांकाच्या बाजूला पार्क करा',
+  'rule.evenToday': 'आज सम तारीख आहे: फक्त सम क्रमांकाच्या बाजूला पार्क करा',
+  'howItWorks.btn': 'हे कसे काम करते',
+  'howItWorks.title': 'GullyPass कसे काम करते',
+  'howItWorks.line1': '1. आम्ही तुमच्या जवळची सर्वोत्तम मोकळी साइड लेन दाखवतो (मोफत सार्वजनिक लेन आधी).',
+  'howItWorks.line2': '2. Google Maps मध्ये रस्ता पहा आणि पार्क केल्यावर "मी येथे पार्क केले" दाबा.',
+  'howItWorks.line3': '3. आजच्या सम/विषम तारखेच्या नियमामुळे बंद असलेल्या लेन "आज बंद" दिसतात. निघताना "मी निघत आहे" दाबा.',
 };

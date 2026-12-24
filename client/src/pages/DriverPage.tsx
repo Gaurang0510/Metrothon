@@ -33,6 +33,7 @@ import { LOCALE_OPTIONS, useI18n } from '../i18n';
 import { getAreaLabel, getLaneLandmark, getLaneName } from '../i18n/locations';
 import { NagpurMap } from '../components/NagpurMap';
 import { ReserveSlotModal } from '../components/ReserveSlotModal';
+import { HowItWorksModal } from '../components/HowItWorksModal';
 import { DriverBookingsSection } from '../components/DriverBookingsSection';
 import { LaneStatusPill, OccupancyBar } from '../components/ui/StatusPill';
 import { FeeBadge } from '../components/ui/FeeBadge';
@@ -142,6 +143,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [setupDone, setSetupDone] = useState<boolean>(() => readSetupDone());
   const [pickerStep, setPickerStep] = useState<'LANG' | 'VEHICLE'>('LANG');
   const [showMore, setShowMore] = useState(false);
+  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
 
   const setVehicleType = (next: VehicleType) => {
     setVehicleTypeState(next);
@@ -615,14 +617,27 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             <p className="text-body-md text-[var(--pe-ink-muted)]">{t('driver.noOpenLegal')}</p>
           )}
 
-          <div className="pt-1 border-t border-[var(--pe-border)] flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => setShowMore((v) => !v)}
-              className="min-h-[44px] inline-flex items-center gap-1.5 text-label-md font-semibold text-[var(--pe-ink)] hover:text-[#10b981]"
-            >
-              <span>{showMore ? t('hero.less') : t('hero.more')}</span>
-            </button>
+          <div className="pt-1 border-t border-[var(--pe-border)] flex flex-wrap items-center justify-between gap-2">
+            <p className="text-label-sm text-[var(--pe-ink-muted)] w-full">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#10b981] inline mr-1.5" aria-hidden="true" />
+              {state.effectiveParity === 'ODD' ? t('rule.oddToday') : t('rule.evenToday')}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowMore((v) => !v)}
+                className="min-h-[44px] inline-flex items-center gap-1.5 text-label-md font-semibold text-[var(--pe-ink)] hover:text-[#10b981]"
+              >
+                <span>{showMore ? t('hero.less') : t('hero.more')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHowItWorksOpen(true)}
+                className="min-h-[44px] inline-flex items-center gap-1 text-label-sm font-semibold text-[#10b981] underline px-2"
+              >
+                {t('howItWorks.btn')}
+              </button>
+            </div>
             <button
               type="button"
               onClick={handleFindNearest}
@@ -1564,6 +1579,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         initialVehicleType={reserveTarget?.vehicleType ?? vehicleType}
         onClose={() => setReserveTarget(null)}
       />
+
+      <HowItWorksModal open={howItWorksOpen} onClose={() => setHowItWorksOpen(false)} />
 
       {/* Lane Details Bottom Sheet */}
       <Drawer
