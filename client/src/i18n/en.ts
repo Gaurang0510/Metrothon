@@ -431,6 +431,16 @@ export const en = {
   // Step 5: Reported vs estimated
   'source.confirmed': 'Confirmed by lane captain {min} min ago',
   'source.estimated': 'Estimated for this hour (no recent report)',
+
+  // Step 6: Lane photos & Street View
+  'photos.title': 'Lane Photos',
+  'photos.privacyNote': 'Photos must not show faces or number plates.',
+  'photos.captionLabel': 'Photo caption (required)',
+  'photos.captionPlaceholder': 'e.g. Shade near temple gate',
+  'photos.upload': 'Upload Photo',
+  'photos.remove': 'Remove',
+  'photos.empty': 'No lane photos added yet.',
+  'photos.streetView': 'See on Street View',
 } as const;
 
 export type TranslationKey = keyof typeof en;

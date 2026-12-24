@@ -63,6 +63,9 @@ interface RawLaneRow {
   fee_type?: FeeType | null;
   fee_note?: string | null;
   fee_verified?: boolean | null;
+  photo_urls?: string[] | null;
+  photo_captions?: Record<string, string> | null;
+  street_view_url?: string | null;
   sort_order: number;
 }
 
@@ -244,6 +247,9 @@ function rowToLane(row: RawLaneRow): SeedLane {
     feeType: row.fee_type === 'paid' || row.fee_type === 'reservable' ? row.fee_type : 'free',
     feeNote: row.fee_note ?? undefined,
     feeVerified: Boolean(row.fee_verified),
+    photoUrls: Array.isArray(row.photo_urls) ? row.photo_urls : [],
+    photoCaptions: row.photo_captions && typeof row.photo_captions === 'object' ? row.photo_captions : {},
+    streetViewUrl: row.street_view_url ?? undefined,
   };
 }
 
@@ -270,6 +276,9 @@ function laneToRow(lane: SeedLane, sortOrder: number): RawLaneRow {
     fee_type: lane.feeType ?? 'free',
     fee_note: lane.feeNote ?? null,
     fee_verified: Boolean(lane.feeVerified),
+    photo_urls: lane.photoUrls ?? [],
+    photo_captions: lane.photoCaptions ?? {},
+    street_view_url: lane.streetViewUrl ?? null,
     sort_order: sortOrder,
   };
 }
@@ -553,6 +562,44 @@ export class GullyPassDB {
       })
       .eq('id', laneId);
     assertOk(error, 'updateLaneFee');
+  }
+
+  public async uploadLanePhoto(
+    laneId: string,
+    fileBuffer: Buffer,
+    contentType: 'image/jpeg' | 'image/png' | 'image/webp',
+    ext: string
+  ): Promise<string> {
+    const objectPath = `${laneId}/${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+    const { error: uploadErr } = await this.client.storage
+      .from('lane-photos')
+      .upload(objectPath, fileBuffer, { contentType, upsert: false });
+    if (uploadErr) {
+      throw new Error(`[Supabase:uploadLanePhoto] ${uploadErr.message}`);
+    }
+    const { data } = this.client.storage.from('lane-photos').getPublicUrl(objectPath);
+    return data.publicUrl;
+  }
+
+  public async removeStoragePhotoByUrl(publicUrl: string): Promise<void> {
+    const marker = '/lane-photos/';
+    const idx = publicUrl.indexOf(marker);
+    if (idx === -1) return;
+    const objectPath = decodeURIComponent(publicUrl.slice(idx + marker.length));
+    if (!objectPath || objectPath.includes('..')) return;
+    await this.client.storage.from('lane-photos').remove([objectPath]);
+  }
+
+  public async updateLanePhotos(
+    laneId: string,
+    photoUrls: string[],
+    photoCaptions: Record<string, string>
+  ): Promise<void> {
+    const { error } = await this.client
+      .from('lanes')
+      .update({ photo_urls: photoUrls, photo_captions: photoCaptions })
+      .eq('id', laneId);
+    assertOk(error, 'updateLanePhotos');
   }
 
   public async insertCheckIn(checkIn: ActiveCheckIn): Promise<string> {

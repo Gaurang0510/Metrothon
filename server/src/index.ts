@@ -40,6 +40,7 @@ import {
 import { createInitialStore } from '../../shared/seedData.ts';
 import { GullyPassDB } from './db.ts';
 import { adminPasscode, captainOtpMode, requestDeviceId, requestIp, requiresEnvPasscode } from './auth.ts';
+import { parseMultipartPhoto } from './multipart.ts';
 import { getSupabaseEnv, isSupabaseConfigured } from './supabase.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1873,6 +1874,90 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         targetType: 'LANE',
         targetId: laneId,
         details: `feeType=${feeType}, verified=${feeVerified}${feeNote ? `, note=${feeNote}` : ''}`,
+      });
+      const snapshot = await buildSnapshot();
+      await broadcastState();
+      res.json({ ok: true, lane: snapshot.lanes.find((l) => l.id === laneId), state: snapshot });
+    })
+  );
+
+  app.post(
+    '/api/admin/lanes/:id/photos',
+    express.raw({ type: 'multipart/form-data', limit: '6mb' }),
+    asyncRoute(async (req: Request, res: Response) => {
+      if (!(await requireAdmin(req, res))) return;
+      const laneId = sanitizeText(req.params.id, 80);
+      const lane = store.lanes.find((l) => l.id === laneId);
+      if (!lane) {
+        res.status(404).json({ error: 'Lane not found.' });
+        return;
+      }
+      const currentUrls = lane.photoUrls ?? [];
+      if (currentUrls.length >= 5) {
+        res.status(400).json({ error: 'Maximum 5 photos per lane.' });
+        return;
+      }
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const parsed = parseMultipartPhoto(rawBody, req.headers['content-type']);
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error });
+        return;
+      }
+      const photoUrl = await db.uploadLanePhoto(
+        laneId,
+        parsed.data.buffer,
+        parsed.data.contentType,
+        parsed.data.ext
+      );
+      const nextUrls = [...currentUrls, photoUrl];
+      const nextCaptions = { ...(lane.photoCaptions ?? {}), [photoUrl]: parsed.data.caption };
+      await db.updateLanePhotos(laneId, nextUrls, nextCaptions);
+      lane.photoUrls = nextUrls;
+      lane.photoCaptions = nextCaptions;
+      await db.addAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'admin',
+        action: 'UPLOAD_LANE_PHOTO',
+        targetType: 'LANE',
+        targetId: laneId,
+        details: `Added photo (${parsed.data.contentType})`,
+      });
+      const snapshot = await buildSnapshot();
+      await broadcastState();
+      res.status(201).json({ ok: true, photoUrl, lane: snapshot.lanes.find((l) => l.id === laneId), state: snapshot });
+    })
+  );
+
+  app.delete(
+    '/api/admin/lanes/:id/photos',
+    asyncRoute(async (req: Request, res: Response) => {
+      if (!(await requireAdmin(req, res))) return;
+      const laneId = sanitizeText(req.params.id, 80);
+      const lane = store.lanes.find((l) => l.id === laneId);
+      if (!lane) {
+        res.status(404).json({ error: 'Lane not found.' });
+        return;
+      }
+      const photoUrl = sanitizeText(req.body?.photoUrl, 500);
+      const currentUrls = lane.photoUrls ?? [];
+      if (!photoUrl || !currentUrls.includes(photoUrl)) {
+        res.status(404).json({ error: 'Photo not found on this lane.' });
+        return;
+      }
+      const nextUrls = currentUrls.filter((u) => u !== photoUrl);
+      const nextCaptions = { ...(lane.photoCaptions ?? {}) };
+      delete nextCaptions[photoUrl];
+      await db.updateLanePhotos(laneId, nextUrls, nextCaptions);
+      await db.removeStoragePhotoByUrl(photoUrl);
+      lane.photoUrls = nextUrls;
+      lane.photoCaptions = nextCaptions;
+      await db.addAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'admin',
+        action: 'DELETE_LANE_PHOTO',
+        targetType: 'LANE',
+        targetId: laneId,
+        details: `Removed photo`,
       });
       const snapshot = await buildSnapshot();
       await broadcastState();

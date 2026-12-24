@@ -34,6 +34,7 @@ import { getAreaLabel, getLaneLandmark, getLaneName } from '../i18n/locations';
 import { NagpurMap } from '../components/NagpurMap';
 import { ReserveSlotModal } from '../components/ReserveSlotModal';
 import { HowItWorksModal } from '../components/HowItWorksModal';
+import { LanePhotoGallery } from '../components/LanePhotoGallery';
 import { DriverBookingsSection } from '../components/DriverBookingsSection';
 import { LaneStatusPill, OccupancyBar } from '../components/ui/StatusPill';
 import { FeeBadge } from '../components/ui/FeeBadge';
@@ -1644,6 +1645,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   {t('fee.pilotSimulation')}
                 </p>
               )}
+
+              <LanePhotoGallery lane={detailLane} />
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="glass-inset rounded-2xl p-3.5">

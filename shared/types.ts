@@ -42,6 +42,9 @@ export interface SeedLane {
   feeType: FeeType;
   feeNote?: string;
   feeVerified: boolean;
+  photoUrls?: string[];
+  photoCaptions?: Record<string, string>;
+  streetViewUrl?: string;
 }
 
 export interface ActiveCheckIn {

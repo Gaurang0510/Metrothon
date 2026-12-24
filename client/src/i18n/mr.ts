@@ -411,4 +411,13 @@ export const mr: Record<TranslationKey, string> = {
 
   'source.confirmed': 'लेन कॅप्टनने {min} मि. पूर्वी पुष्टी केली',
   'source.estimated': 'या तासाचा अंदाज (अलीकडील अहवाल नाही)',
+
+  'photos.title': 'लेनचे फोटो',
+  'photos.privacyNote': 'फोटोमध्ये कोणाचाही चेहरा किंवा गाडीची नंबर प्लेट दिसू नये.',
+  'photos.captionLabel': 'फोटो माहिती (आवश्यक)',
+  'photos.captionPlaceholder': 'उदा. मंदिराच्या गेटजवळ सावली',
+  'photos.upload': 'फोटो अपलोड करा',
+  'photos.remove': 'काढा',
+  'photos.empty': 'अद्याप कोणतेही लेन फोटो जोडलेले नाहीत.',
+  'photos.streetView': 'Street View वर पहा',
 };

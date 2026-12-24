@@ -34,6 +34,7 @@ import { useOnboarding } from '../context/OnboardingContext';
 import { useI18n } from '../i18n';
 import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { NagpurMap } from '../components/NagpurMap';
+import { AdminLanePhotoPanel } from '../components/AdminLanePhotoPanel';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -740,6 +741,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
 
             {/* LANES TAB */}
             {dataTab === 'LANES' && (
+              <>
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-light-outline-variant/60 text-label-sm text-light-on-surface-variant">
@@ -874,6 +876,8 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                   })}
                 </tbody>
               </table>
+              <AdminLanePhotoPanel lanes={state.lanes} />
+              </>
             )}
 
             {/* CAPTAINS MANAGEMENT TAB */}

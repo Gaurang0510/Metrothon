@@ -411,4 +411,13 @@ export const hi: Record<TranslationKey, string> = {
 
   'source.confirmed': 'लेन कैप्टन द्वारा {min} मि. पहले पुष्टि',
   'source.estimated': 'इस घंटे का अनुमान (हाल की रिपोर्ट नहीं)',
+
+  'photos.title': 'लेन की फ़ोटो',
+  'photos.privacyNote': 'फ़ोटो में किसी का चेहरा या गाड़ी का नंबर प्लेट नहीं दिखना चाहिए।',
+  'photos.captionLabel': 'फ़ोटो विवरण (अनिवार्य)',
+  'photos.captionPlaceholder': 'जैसे: मंदिर गेट के पास छाया',
+  'photos.upload': 'फ़ोटो अपलोड करें',
+  'photos.remove': 'हटाएं',
+  'photos.empty': 'अभी कोई लेन फ़ोटो नहीं जोड़ी गई है।',
+  'photos.streetView': 'Street View पर देखें',
 };

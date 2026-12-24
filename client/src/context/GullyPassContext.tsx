@@ -149,6 +149,12 @@ interface GullyPassContextValue {
     laneId: string,
     patch: { feeType: FeeType; feeNote?: string; feeVerified: boolean }
   ) => Promise<boolean>;
+  uploadAdminLanePhoto: (
+    laneId: string,
+    file: Blob,
+    caption: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  deleteAdminLanePhoto: (laneId: string, photoUrl: string) => Promise<boolean>;
   resetDemo: () => Promise<boolean>;
   sendWhatsAppMock: (payload: WhatsAppRequest) => Promise<WhatsAppResponse | null>;
 }
@@ -1229,6 +1235,58 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     [adminToken, showToast]
   );
 
+  const uploadAdminLanePhoto = useCallback(
+    async (laneId: string, file: Blob, caption: string) => {
+      if (!adminToken) return { ok: false, error: 'Admin sign-in required.' };
+      try {
+        const form = new FormData();
+        form.append('caption', caption);
+        form.append('photo', file, 'lane.jpg');
+        const res = await fetch(`/api/admin/lanes/${encodeURIComponent(laneId)}/photos`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` },
+          body: form,
+        });
+        const data = await res.json();
+        if (!res.ok) return { ok: false, error: data?.error ?? 'Photo upload failed.' };
+        if (data.state) setState(data.state);
+        showToast('Lane photo uploaded.', 'success');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error uploading photo.' };
+      }
+    },
+    [adminToken, showToast]
+  );
+
+  const deleteAdminLanePhoto = useCallback(
+    async (laneId: string, photoUrl: string) => {
+      if (!adminToken) return false;
+      try {
+        const res = await fetch(`/api/admin/lanes/${encodeURIComponent(laneId)}/photos`, {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({ photoUrl }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data?.error ?? 'Failed to remove photo.', 'error');
+          return false;
+        }
+        if (data.state) setState(data.state);
+        showToast('Lane photo removed.', 'info');
+        return true;
+      } catch {
+        showToast('Network error removing photo.', 'error');
+        return false;
+      }
+    },
+    [adminToken, showToast]
+  );
+
   const resetDemo = useCallback(async () => {
     if (!adminToken) {
       showToast('Sign in to Admin to reset demo lanes.', 'error');
@@ -1320,6 +1378,8 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     fetchParkingRecords,
     setParityOverride,
     updateAdminLaneFee,
+    uploadAdminLanePhoto,
+    deleteAdminLanePhoto,
     resetDemo,
     sendWhatsAppMock,
   };
