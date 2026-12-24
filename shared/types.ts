@@ -10,6 +10,8 @@ export type ParityOverride = 'AUTO' | 'ODD' | 'EVEN';
 
 export type CaptainReportStatus = 'EMPTY' | 'HALF' | 'FULL';
 
+export type FeeType = 'free' | 'paid' | 'reservable';
+
 export type ComputedLaneStatus = 'GREEN' | 'YELLOW' | 'RED' | 'DISABLED';
 
 export type LanguageMode = 'BILINGUAL' | 'EN' | 'MR' | 'HI';
@@ -35,6 +37,9 @@ export interface SeedLane {
   captainStatus: CaptainReportStatus;
   lastReportedAt: number;
   lastCaptainNote?: string;
+  feeType: FeeType;
+  feeNote?: string;
+  feeVerified: boolean;
 }
 
 export interface ActiveCheckIn {

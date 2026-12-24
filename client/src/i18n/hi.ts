@@ -368,4 +368,18 @@ export const hi: Record<TranslationKey, string> = {
   'tour.adminLabel': 'एडमिन गाइड',
   'tour.skipLabel': 'गाइड छोड़ें',
   'tour.tip': 'सुझाव',
+
+  'fee.free': 'मुफ़्त',
+  'fee.paid': 'सशुल्क',
+  'fee.reservable': 'बुक करने योग्य',
+  'fee.freeOnly': 'केवल मुफ़्त',
+  'fee.notVerified': 'शुल्क अभी सत्यापित नहीं है, मौके पर बोर्ड देखें',
+  'fee.freeNoBooking': 'यह मुफ़्त सार्वजनिक लेन है। बुकिंग या भुगतान की आवश्यकता नहीं है।',
+  'fee.pilotSimulation': 'पायलट सिमुलेशन, वास्तविक भुगतान नहीं',
+  'fee.needsCheck': 'मौके पर जांच आवश्यक',
+  'admin.feeType': 'शुल्क प्रकार',
+  'admin.feeNote': 'शुल्क टिप्पणी',
+  'admin.feeVerified': 'शुल्क सत्यापित',
+  'driver.shareWhatsApp': 'WhatsApp पर भेजें',
+  'driver.reportIssue': 'रिपोर्ट',
 };

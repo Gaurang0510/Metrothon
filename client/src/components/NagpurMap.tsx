@@ -13,6 +13,7 @@ import { AREA_CENTERS } from '../../../shared/types';
 import { useI18n } from '../i18n';
 import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { LaneStatusPill } from './ui/StatusPill';
+import { FeeBadge } from './ui/FeeBadge';
 
 interface NagpurMapProps {
   lanes: ComputedLane[];
@@ -125,12 +126,14 @@ function LanePopupCard({
       <div className="flex flex-col gap-0.5 pr-4">
         <h3 className="text-title-md leading-snug text-[var(--pe-ink)]">{getLaneName(lane, locale)}</h3>
         <p className="text-label-sm text-[var(--pe-ink-muted)]">
-          {getAreaLabel(lane.area, locale)} · {t('common.minWalk', { min: lane.walkMinutes })} · {rateText}
+          {getAreaLabel(lane.area, locale)} · {t('common.minWalk', { min: lane.walkMinutes })}
+          {lane.feeType !== 'free' ? ` · ${rateText}` : ''}
         </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
         <LaneStatusPill status={lane.status} compact />
+        <FeeBadge feeType={lane.feeType} compact />
         <span
           className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
             lane.isLegalToday
@@ -157,7 +160,7 @@ function LanePopupCard({
       </div>
 
       <div className="flex flex-col gap-2 pt-0.5">
-        {onReserveLane && lane.isLegalToday && (
+        {onReserveLane && lane.isLegalToday && lane.feeType !== 'free' && (
           <button
             type="button"
             onClick={() => onReserveLane(lane, checkinVehicle)}
@@ -242,7 +245,8 @@ export function NagpurMap({
       const isSelected = lane.id === selectedLaneId;
       if (lane.status === 'GREEN' || lane.status === 'YELLOW') {
         const count = vehicleType ? (vehicleType === '2W' ? lane.free2W : lane.free4W) : lane.totalFree;
-        const label = vehicleType ? `${vehicleType}: ${count}` : `${count} FREE`;
+        const feeTag = lane.feeType === 'free' ? ' · FREE' : '';
+        const label = vehicleType ? `${vehicleType}: ${count}${feeTag}` : `${count} OPEN${feeTag}`;
         map.set(lane.id, createFreeSpaceIcon(label, LANE_COLORS[lane.status], true, isSelected));
       } else if (lane.status === 'RED') {
         map.set(lane.id, createFreeSpaceIcon('FULL', LANE_COLORS.RED, false, isSelected));

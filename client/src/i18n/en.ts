@@ -384,6 +384,21 @@ export const en = {
   'tour.adminLabel': 'Admin Guide',
   'tour.skipLabel': 'Skip guide',
   'tour.tip': 'Tip',
+
+  // Fee types & free public parking
+  'fee.free': 'Free',
+  'fee.paid': 'Paid',
+  'fee.reservable': 'Reservable',
+  'fee.freeOnly': 'Free only',
+  'fee.notVerified': 'Fee not yet verified, check signs on site',
+  'fee.freeNoBooking': 'This is a free public lane. No booking or payment is needed.',
+  'fee.pilotSimulation': 'Pilot simulation, no real payment',
+  'fee.needsCheck': 'Needs on-site check',
+  'admin.feeType': 'Fee Type',
+  'admin.feeNote': 'Fee Note',
+  'admin.feeVerified': 'Fee Verified',
+  'driver.shareWhatsApp': 'Share on WhatsApp',
+  'driver.reportIssue': 'Report',
 } as const;
 
 export type TranslationKey = keyof typeof en;

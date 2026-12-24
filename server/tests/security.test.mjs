@@ -28,7 +28,7 @@ function fixture() {
   const rows = {
     lanes: [{
       id: laneId, name: 'Test Lane', area: 'Sadar', center: [21.16, 79.08], rule: 'all_days',
-      capacity_2w: 10, capacity_4w: 10, captain_status: 'EMPTY', last_reported_at: Date.now(),
+      capacity_2w: 10, capacity_4w: 10, captain_status: 'EMPTY', last_reported_at: Date.now(), fee_type: 'reservable',
     }],
     system_events: [{ id: 'old', is_public: false, title: 'BKG-OLD', detail: 'MH31OLD' }],
     reward_claims: [{ id: 'claim-1', operator: 'Jio', phone: mobile, amount: 50, claimed_at: Date.now() }],
@@ -291,4 +291,28 @@ test('public POST endpoints enforce rate limits per device id and IP, and ADMIN_
   assert.equal(blockedCheckin.status, 429);
   assert.equal(blockedCheckin.data.code, 'RATE_LIMITED');
   assert.ok(Number(blockedCheckin.headers.get('retry-after')) > 0);
+});
+
+test('free lanes reject bookings and availability checks, and ?fee=free filters lanes', async t => {
+  const { api, rows } = await setup(t);
+  rows.lanes[0].fee_type = 'free';
+  rows.lanes.push({
+    id: 'paid-lane', name: 'Paid Lane', area: 'Sadar', center: [21.16, 79.08], rule: 'all_days',
+    capacity_2w: 10, capacity_4w: 10, captain_status: 'EMPTY', last_reported_at: Date.now(), fee_type: 'reservable',
+  });
+  const freeList = await api('lanes?fee=free');
+  assert.equal(freeList.status, 200);
+  assert.deepEqual(freeList.data.lanes.map(l => l.id), [laneId]);
+
+  const startTime = Date.now() + 60000;
+  const avail = await api(`bookings/availability?laneId=${laneId}&vehicleType=2W&startTime=${startTime}&endTime=${startTime + 3600000}`);
+  assert.equal(avail.status, 400);
+  assert.equal(avail.data.code, 'FREE_LANE_NO_BOOKING');
+
+  const book = await api('bookings', {
+    laneId, vehicleType: '2W', vehicleReg: 'MH31XY1234', driverName: 'Test Driver',
+    driverMobile: mobile, startTime, endTime: startTime + 3600000,
+  });
+  assert.equal(book.status, 400);
+  assert.equal(book.data.code, 'FREE_LANE_NO_BOOKING');
 });

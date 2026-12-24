@@ -11,6 +11,7 @@ import type {
   CaptainReportStatus,
   CaptainShift,
   DriverLocalBooking,
+  FeeType,
   ParityOverride,
   ParkingRecord,
   PublicCheckIn,
@@ -144,6 +145,10 @@ interface GullyPassContextValue {
   fetchAdminAuditLogs: () => Promise<AuditLogEntry[]>;
   fetchParkingRecords: () => Promise<{ retentionDays: number; records: ParkingRecord[] }>;
   setParityOverride: (override: ParityOverride) => Promise<boolean>;
+  updateAdminLaneFee: (
+    laneId: string,
+    patch: { feeType: FeeType; feeNote?: string; feeVerified: boolean }
+  ) => Promise<boolean>;
   resetDemo: () => Promise<boolean>;
   sendWhatsAppMock: (payload: WhatsAppRequest) => Promise<WhatsAppResponse | null>;
 }
@@ -191,6 +196,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
   const authError = useCallback((data: { approvalPending?: boolean; code?: string; retryAfterSec?: number; error?: string }) => {
     if (data.approvalPending) return t('captainLogin.pending');
     if (data.code === 'SMS_UNAVAILABLE') return t('captainLogin.smsUnavailable');
+    if (data.code === 'FREE_LANE_NO_BOOKING') return t('fee.freeNoBooking');
     if (data.retryAfterSec) return t('common.rateLimit', { sec: data.retryAfterSec });
     return data.error;
   }, [t]);
@@ -1192,6 +1198,37 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     [adminToken, showToast]
   );
 
+  const updateAdminLaneFee = useCallback(
+    async (laneId: string, patch: { feeType: FeeType; feeNote?: string; feeVerified: boolean }) => {
+      if (!adminToken) {
+        showToast('Sign in to Admin to update lane fees.', 'error');
+        return false;
+      }
+      try {
+        const res = await fetch(`/api/admin/lanes/${encodeURIComponent(laneId)}/fee`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify(patch),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data?.error ?? 'Failed to update lane fee.', 'error');
+          return false;
+        }
+        if (data.state) setState(data.state);
+        showToast('Lane fee settings saved.', 'success');
+        return true;
+      } catch {
+        showToast('Network error updating lane fee.', 'error');
+        return false;
+      }
+    },
+    [adminToken, showToast]
+  );
+
   const resetDemo = useCallback(async () => {
     if (!adminToken) {
       showToast('Sign in to Admin to reset demo lanes.', 'error');
@@ -1282,6 +1319,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     fetchAdminAuditLogs,
     fetchParkingRecords,
     setParityOverride,
+    updateAdminLaneFee,
     resetDemo,
     sendWhatsAppMock,
   };

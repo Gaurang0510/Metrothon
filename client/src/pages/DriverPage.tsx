@@ -35,6 +35,7 @@ import { NagpurMap } from '../components/NagpurMap';
 import { ReserveSlotModal } from '../components/ReserveSlotModal';
 import { DriverBookingsSection } from '../components/DriverBookingsSection';
 import { LaneStatusPill, OccupancyBar } from '../components/ui/StatusPill';
+import { FeeBadge } from '../components/ui/FeeBadge';
 import { DriverSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -122,6 +123,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches());
   const [legalOnly, setLegalOnly] = useState(false);
   const [openOnly, setOpenOnly] = useState(false);
+  const [freeOnly, setFreeOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('RECOMMENDED');
   const [mobileView, setMobileView] = useState<'LIST' | 'MAP'>('MAP');
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
@@ -208,6 +210,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     const list = state.lanes.filter((lane) => {
       if (selectedArea !== 'ALL' && lane.area !== selectedArea) return false;
       if (legalOnly && !lane.isLegalToday) return false;
+      if (freeOnly && lane.feeType !== 'free') return false;
       const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
       if (openOnly && (!lane.isLegalToday || lane.status === 'RED' || freeCount <= 0)) return false;
       if (!q) return true;
@@ -237,7 +240,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       }
       return Number(b.isLegalToday) - Number(a.isLegalToday) || bFree - aFree;
     });
-  }, [state, selectedArea, searchQuery, legalOnly, openOnly, sortBy, vehicleType, laneDistances, recommended]);
+  }, [state, selectedArea, searchQuery, legalOnly, openOnly, freeOnly, sortBy, vehicleType, laneDistances, recommended]);
 
   const activeFilters = useMemo(() => {
     const chips: { id: string; label: string; onRemove: () => void }[] = [];
@@ -250,6 +253,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     if (openOnly) {
       chips.push({ id: 'open', label: 'Open Only', onRemove: () => setOpenOnly(false) });
     }
+    if (freeOnly) {
+      chips.push({ id: 'free', label: t('fee.freeOnly'), onRemove: () => setFreeOnly(false) });
+    }
     if (searchQuery.trim()) {
       chips.push({
         id: 'search',
@@ -258,13 +264,14 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       });
     }
     return chips;
-  }, [selectedArea, legalOnly, openOnly, searchQuery]);
+  }, [selectedArea, legalOnly, openOnly, freeOnly, searchQuery, t]);
 
   const resetFilters = () => {
     setSelectedArea('ALL');
     setSearchQuery('');
     setLegalOnly(false);
     setOpenOnly(false);
+    setFreeOnly(false);
     setSortBy('RECOMMENDED');
   };
 
@@ -716,14 +723,25 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               </div>
               {nearestResult && (
                 <div className="grid grid-cols-2 gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenReserve(nearestResult.lane, vehicleType)}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-label-sm glass-cta"
-                  >
-                    <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{t('driver.reserveSlot')} · {tariffShort}</span>
-                  </button>
+                  {nearestResult.lane.feeType !== 'free' ? (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenReserve(nearestResult.lane, vehicleType)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-label-sm glass-cta"
+                    >
+                      <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{t('driver.reserveSlot')} · {tariffShort}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleMapCheckIn(nearestResult.lane, vehicleType)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-label-sm glass-cta"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{t('driver.parkedHere')}</span>
+                    </button>
+                  )}
                   <a
                     href={nearestResult.lane.googleMapsUrl}
                     target="_blank"
@@ -806,12 +824,23 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   type="button"
                   aria-pressed={openOnly}
                   onClick={() => setOpenOnly((v) => !v)}
-                  className={`px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${openOnly
+                  className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${openOnly
                     ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
                     : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
                     }`}
                 >
                   {t('driver.openOnly')}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={freeOnly}
+                  onClick={() => setFreeOnly((v) => !v)}
+                  className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${freeOnly
+                    ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                    : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
+                    }`}
+                >
+                  {t('fee.freeOnly')}
                 </button>
               </div>
             </div>
@@ -1116,6 +1145,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                           </span>
                         )}
                         <LaneStatusPill status={lane.status} compact />
+                        <FeeBadge feeType={lane.feeType} compact />
                       </div>
                       <h2 className="text-title-lg text-[var(--pe-ink)] leading-snug">
                         {getLaneName(lane, locale)}
@@ -1123,6 +1153,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       <p className="text-label-sm text-[var(--pe-ink-muted)] mt-0.5 truncate">
                         {getAreaLabel(lane.area, locale)} · {getLaneLandmark(lane, locale)}
                       </p>
+                      {!lane.feeVerified && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
+                          {t('fee.notVerified')}
+                        </p>
+                      )}
                     </div>
 
                     <span className="px-2.5 py-1 rounded-full glass-inset font-mono text-[10px] font-bold tracking-wide text-[var(--pe-ink-soft)] shrink-0">
@@ -1149,7 +1184,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     <div className="flex flex-col items-center gap-0.5">
                       <IndianRupee className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
                       <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
-                        {tariffShort}
+                        {lane.feeType === 'free' ? t('fee.free') : tariffShort}
                       </span>
                       <span className="text-[10px] text-[var(--pe-ink-muted)]">{vehicleType}</span>
                     </div>
@@ -1187,11 +1222,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     className="flex flex-wrap items-center gap-2 pt-1"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {lane.isLegalToday && (
+                    {lane.isLegalToday && lane.feeType !== 'free' && (
                       <button
                         type="button"
                         onClick={() => handleOpenReserve(lane, vehicleType)}
-                        className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-label-sm glass-cta"
+                        className="flex-1 min-w-[130px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-label-sm glass-cta"
                       >
                         <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>{t('driver.reserveSlot')}</span>
@@ -1303,7 +1338,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         footer={
           detailLane ? (
             <div className="flex flex-wrap items-center gap-2">
-              {detailLane.isLegalToday && (
+              {detailLane.isLegalToday && detailLane.feeType !== 'free' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1311,7 +1346,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     setDetailLane(null);
                     handleOpenReserve(target, vehicleType);
                   }}
-                  className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 px-4 py-3 text-label-md glass-cta"
+                  className="flex-1 min-w-[140px] min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-3 text-label-md glass-cta"
                 >
                   <CalendarPlus className="w-4 h-4" aria-hidden="true" />
                   <span>Reserve · {tariffShort}</span>
@@ -1338,10 +1373,21 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-2">
                 <LaneStatusPill status={detailLane.status} />
+                <FeeBadge feeType={detailLane.feeType} />
                 <span className="px-2.5 py-1 rounded-full glass-inset font-mono text-[11px] font-bold text-[var(--pe-ink)]">
                   {detailLane.isLegalToday ? t('driver.legalToday') : t('driver.restrictedToday')}
                 </span>
               </div>
+              {!detailLane.feeVerified && (
+                <p className="text-label-sm text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
+                  {t('fee.notVerified')}
+                </p>
+              )}
+              {detailLane.feeType !== 'free' && (
+                <p className="text-[11px] text-[var(--pe-ink-muted)]">
+                  {t('fee.pilotSimulation')}
+                </p>
+              )}
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="glass-inset rounded-2xl p-3.5">
@@ -1349,14 +1395,18 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   <p className="font-mono text-xl font-bold text-[#10b981] tabular-nums mt-0.5">
                     {detailLane.free2W} / {detailLane.capacity2W}
                   </p>
-                  <span className="text-[11px] text-[var(--pe-ink-muted)]">₹10/hr · ₹5 / 30m</span>
+                  {detailLane.feeType !== 'free' && (
+                    <span className="text-[11px] text-[var(--pe-ink-muted)]">₹10/hr · ₹5 / 30m</span>
+                  )}
                 </div>
                 <div className="glass-inset rounded-2xl p-3.5">
                   <span className="text-[11px] text-[var(--pe-ink-muted)]">{t('driver.fourWheeler')}</span>
                   <p className="font-mono text-xl font-bold text-[#10b981] tabular-nums mt-0.5">
                     {detailLane.free4W} / {detailLane.capacity4W}
                   </p>
-                  <span className="text-[11px] text-[var(--pe-ink-muted)]">₹30/hr · ₹15 / 30m</span>
+                  {detailLane.feeType !== 'free' && (
+                    <span className="text-[11px] text-[var(--pe-ink-muted)]">₹30/hr · ₹15 / 30m</span>
+                  )}
                 </div>
               </div>
 
@@ -1502,6 +1552,17 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   }`}
               >
                 Open Only
+              </button>
+              <button
+                type="button"
+                aria-pressed={freeOnly}
+                onClick={() => setFreeOnly((v) => !v)}
+                className={`col-span-2 min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${freeOnly
+                  ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                  : 'glass-inset text-[var(--pe-ink)]'
+                  }`}
+              >
+                {t('fee.freeOnly')}
               </button>
             </div>
           </div>

@@ -94,7 +94,7 @@ export function DriverBookingsSection({
               {t('driver.myBookings')}
             </h2>
             <p className="text-[11px] text-[var(--pe-ink-muted)]">
-              {t('driver.savedBookingsSub')}
+              {t('driver.savedBookingsSub')} · {t('fee.pilotSimulation')}
             </p>
           </div>
         </div>

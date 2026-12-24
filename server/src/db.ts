@@ -11,6 +11,7 @@ import type {
   CaptainProfile,
   CaptainReportStatus,
   CaptainShift,
+  FeeType,
   ParityOverride,
   ParkingRecord,
   PaymentStatus,
@@ -59,6 +60,9 @@ interface RawLaneRow {
   captain_status: CaptainReportStatus;
   last_reported_at: number | string;
   last_captain_note: string | null;
+  fee_type?: FeeType | null;
+  fee_note?: string | null;
+  fee_verified?: boolean | null;
   sort_order: number;
 }
 
@@ -237,6 +241,9 @@ function rowToLane(row: RawLaneRow): SeedLane {
     captainStatus: row.captain_status,
     lastReportedAt: toNum(row.last_reported_at),
     lastCaptainNote: row.last_captain_note ?? undefined,
+    feeType: row.fee_type === 'paid' || row.fee_type === 'reservable' ? row.fee_type : 'free',
+    feeNote: row.fee_note ?? undefined,
+    feeVerified: Boolean(row.fee_verified),
   };
 }
 
@@ -260,6 +267,9 @@ function laneToRow(lane: SeedLane, sortOrder: number): RawLaneRow {
     captain_status: lane.captainStatus,
     last_reported_at: lane.lastReportedAt,
     last_captain_note: lane.lastCaptainNote ?? null,
+    fee_type: lane.feeType ?? 'free',
+    fee_note: lane.feeNote ?? null,
+    fee_verified: Boolean(lane.feeVerified),
     sort_order: sortOrder,
   };
 }
@@ -528,6 +538,21 @@ export class GullyPassDB {
       })
       .eq('id', laneId);
     assertOk(error, 'updateLaneReport');
+  }
+
+  public async updateLaneFee(
+    laneId: string,
+    patch: { feeType: FeeType; feeNote: string | null; feeVerified: boolean }
+  ): Promise<void> {
+    const { error } = await this.client
+      .from('lanes')
+      .update({
+        fee_type: patch.feeType,
+        fee_note: patch.feeNote,
+        fee_verified: patch.feeVerified,
+      })
+      .eq('id', laneId);
+    assertOk(error, 'updateLaneFee');
   }
 
   public async insertCheckIn(checkIn: ActiveCheckIn): Promise<string> {

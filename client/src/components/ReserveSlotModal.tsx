@@ -204,6 +204,9 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
             <p className="text-label-sm text-[var(--pe-ink-muted)]">
               {getLaneName(lane, locale)} · {getAreaLabel(lane.area, locale)}
             </p>
+            <p className="text-[11px] text-amber-700 dark:text-amber-300 font-medium mt-0.5">
+              {t('fee.pilotSimulation')}
+            </p>
           </div>
           <button
             type="button"

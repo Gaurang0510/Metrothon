@@ -21,6 +21,7 @@ import type {
   CaptainAvailability,
   CaptainProfile,
   CaptainShift,
+  FeeType,
   ParityOverride,
   ParkingRecord,
   TelecomOperator,
@@ -92,6 +93,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
     loginAdmin,
     logoutAdmin,
     setParityOverride,
+    updateAdminLaneFee,
     checkIn,
     resetDemo,
     sendWhatsAppMock,
@@ -128,6 +130,8 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
   const [bookings, setBookings] = useState<BookingSummary[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [records, setRecords] = useState<ParkingRecord[]>([]);
+  const [feeDrafts, setFeeDrafts] = useState<Record<string, { feeType: FeeType; feeNote: string; feeVerified: boolean }>>({});
+  const [savingFeeId, setSavingFeeId] = useState<string | null>(null);
   const [retentionDays, setRetentionDays] = useState(7);
 
   // Captain filters & modals
@@ -745,11 +749,19 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                     <th className="py-2 pr-3 font-semibold">Status</th>
                     <th className="py-2 pr-3 font-semibold text-right">2W Free</th>
                     <th className="py-2 pr-3 font-semibold text-right">4W Free</th>
+                    <th className="py-2 pr-3 font-semibold">{t('admin.feeType')}</th>
+                    <th className="py-2 pr-3 font-semibold">{t('admin.feeNote')}</th>
+                    <th className="py-2 pr-3 font-semibold">{t('admin.feeVerified')}</th>
                     <th className="py-2 text-right font-semibold">Conf</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-light-outline-variant/40">
                   {state.lanes.map((lane) => {
+                    const draft = feeDrafts[lane.id] ?? {
+                      feeType: lane.feeType,
+                      feeNote: lane.feeNote ?? '',
+                      feeVerified: lane.feeVerified,
+                    };
                     const statusTone =
                       lane.status === 'GREEN'
                         ? 'bg-status-free-container text-on-status-free-container'
@@ -787,6 +799,72 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                         </td>
                         <td className="py-2.5 pr-3 text-right font-mono text-label-md tabular-nums">
                           {lane.free4W}/{lane.capacity4W}
+                        </td>
+                        <td className="py-2.5 pr-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <select
+                            aria-label={`${lane.name} ${t('admin.feeType')}`}
+                            value={draft.feeType}
+                            onChange={(e) =>
+                              setFeeDrafts((prev) => ({
+                                ...prev,
+                                [lane.id]: { ...draft, feeType: e.target.value as FeeType },
+                              }))
+                            }
+                            className="min-h-[44px] bg-light-surface-container-low border border-light-outline-variant rounded-sm px-2 py-1 text-label-sm text-light-on-surface"
+                          >
+                            <option value="free">{t('fee.free')}</option>
+                            <option value="paid">{t('fee.paid')}</option>
+                            <option value="reservable">{t('fee.reservable')}</option>
+                          </select>
+                        </td>
+                        <td className="py-2.5 pr-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="text"
+                            aria-label={`${lane.name} ${t('admin.feeNote')}`}
+                            value={draft.feeNote}
+                            placeholder={t('fee.needsCheck')}
+                            onChange={(e) =>
+                              setFeeDrafts((prev) => ({
+                                ...prev,
+                                [lane.id]: { ...draft, feeNote: e.target.value },
+                              }))
+                            }
+                            className="min-h-[44px] w-40 bg-light-surface-container-low border border-light-outline-variant rounded-sm px-2 py-1 text-label-sm text-light-on-surface"
+                          />
+                        </td>
+                        <td className="py-2.5 pr-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center gap-2">
+                            <label className="inline-flex items-center gap-1.5 min-h-[44px] cursor-pointer text-label-sm">
+                              <input
+                                type="checkbox"
+                                checked={draft.feeVerified}
+                                onChange={(e) =>
+                                  setFeeDrafts((prev) => ({
+                                    ...prev,
+                                    [lane.id]: { ...draft, feeVerified: e.target.checked },
+                                  }))
+                                }
+                                className="w-4 h-4 accent-emerald-600"
+                              />
+                              <span>{draft.feeVerified ? '✓' : '—'}</span>
+                            </label>
+                            <button
+                              type="button"
+                              disabled={savingFeeId === lane.id}
+                              onClick={async () => {
+                                setSavingFeeId(lane.id);
+                                await updateAdminLaneFee(lane.id, {
+                                  feeType: draft.feeType,
+                                  feeNote: draft.feeNote.trim() || undefined,
+                                  feeVerified: draft.feeVerified,
+                                });
+                                setSavingFeeId(null);
+                              }}
+                              className="min-h-[44px] px-3 py-1 rounded-sm bg-light-primary text-white text-label-sm font-semibold hover:opacity-90 disabled:opacity-50"
+                            >
+                              {t('common.save')}
+                            </button>
+                          </div>
                         </td>
                         <td className="py-2.5 text-right font-mono text-label-md tabular-nums text-light-on-surface-variant">
                           {lane.confidence}%

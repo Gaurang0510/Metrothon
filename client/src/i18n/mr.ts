@@ -368,4 +368,18 @@ export const mr: Record<TranslationKey, string> = {
   'tour.adminLabel': 'अ‍ॅडमिन मार्गदर्शक',
   'tour.skipLabel': 'गाइड वगळा',
   'tour.tip': 'टीप',
+
+  'fee.free': 'मोफत',
+  'fee.paid': 'सशुल्क',
+  'fee.reservable': 'आरक्षणयोग्य',
+  'fee.freeOnly': 'फक्त मोफत',
+  'fee.notVerified': 'शुल्क अद्याप तपासलेले नाही, जागेवर फलक पहा',
+  'fee.freeNoBooking': 'ही मोफत सार्वजनिक लेन आहे. बुकिंग किंवा पेमेंटची गरज नाही.',
+  'fee.pilotSimulation': 'पायलट सिम्युलेशन, खरे पेमेंट नाही',
+  'fee.needsCheck': 'जागेवर तपासणी आवश्यक',
+  'admin.feeType': 'शुल्क प्रकार',
+  'admin.feeNote': 'शुल्क टीप',
+  'admin.feeVerified': 'शुल्क तपासले',
+  'driver.shareWhatsApp': 'WhatsApp वर शेअर करा',
+  'driver.reportIssue': 'तक्रार',
 };

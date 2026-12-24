@@ -11,6 +11,7 @@ import type {
   CaptainReportStatus,
   CaptainShift,
   EventCategory,
+  FeeType,
   ParityOverride,
   PersistedStore,
   ServerStateSnapshot,
@@ -135,6 +136,7 @@ const VALID_SHIFTS = new Set<CaptainShift>([
 ]);
 const VALID_OPERATORS = new Set<TelecomOperator>(['Jio', 'Airtel', 'Vi', 'BSNL']);
 const VALID_AVAILABILITIES = new Set<CaptainAvailability>(['ON_DUTY', 'ON_BREAK', 'OFF_DUTY']);
+const VALID_FEE_TYPES = new Set<FeeType>(['free', 'paid', 'reservable']);
 
 function sanitizeText(value: unknown, maxLen: number): string {
   if (typeof value !== 'string') return '';
@@ -492,11 +494,20 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
 
   app.get(
     '/api/state',
-    asyncRoute(async (_req: Request, res: Response) => {
+    asyncRoute(async (req: Request, res: Response) => {
       await refreshStoreIfNeeded(isVercel);
       await expireStaleCheckIns();
       await db.expireStaleBookings();
-      res.json(await buildSnapshot());
+      const snapshot = await buildSnapshot();
+      const feeFilter = sanitizeText(req.query.fee, 20).toLowerCase() as FeeType;
+      if (feeFilter && VALID_FEE_TYPES.has(feeFilter)) {
+        res.json({
+          ...snapshot,
+          lanes: snapshot.lanes.filter((l) => l.feeType === feeFilter),
+        });
+        return;
+      }
+      res.json(snapshot);
     })
   );
 
@@ -506,11 +517,15 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       await refreshStoreIfNeeded(isVercel);
       await expireStaleCheckIns();
       const areaFilter = sanitizeText(req.query.area, 40);
+      const feeFilter = sanitizeText(req.query.fee, 20).toLowerCase() as FeeType;
       const snapshot = await buildSnapshot();
-      const filtered =
+      let filtered =
         areaFilter && areaFilter !== 'ALL'
           ? snapshot.lanes.filter((l) => l.area.toLowerCase() === areaFilter.toLowerCase())
           : snapshot.lanes;
+      if (feeFilter && VALID_FEE_TYPES.has(feeFilter)) {
+        filtered = filtered.filter((l) => l.feeType === feeFilter);
+      }
       res.json({ effectiveParity: snapshot.effectiveParity, lanes: filtered });
     })
   );
@@ -597,6 +612,13 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         res.status(400).json({ error: 'Valid laneId and vehicleType are required.' });
         return;
       }
+      if (lane.feeType === 'free') {
+        res.status(400).json({
+          code: 'FREE_LANE_NO_BOOKING',
+          error: 'This is a free public lane. No booking or payment is needed.',
+        });
+        return;
+      }
       if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
         res.status(400).json({ error: 'End time must be after start time.' });
         return;
@@ -639,6 +661,13 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       const lane = store.lanes.find((l) => l.id === laneId);
       if (!lane) {
         res.status(404).json({ error: 'Selected parking lane was not found.' });
+        return;
+      }
+      if (lane.feeType === 'free') {
+        res.status(400).json({
+          code: 'FREE_LANE_NO_BOOKING',
+          error: 'This is a free public lane. No booking or payment is needed.',
+        });
         return;
       }
       if (!VALID_VEHICLES.has(vehicleType)) {
@@ -1814,6 +1843,43 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
     })
   );
 
+  app.patch(
+    '/api/admin/lanes/:id/fee',
+    asyncRoute(async (req: Request, res: Response) => {
+      if (!(await requireAdmin(req, res))) return;
+      const laneId = sanitizeText(req.params.id, 80);
+      const lane = store.lanes.find((l) => l.id === laneId);
+      if (!lane) {
+        res.status(404).json({ error: 'Lane not found.' });
+        return;
+      }
+      const feeType = sanitizeText(req.body?.feeType, 20).toLowerCase() as FeeType;
+      if (!VALID_FEE_TYPES.has(feeType)) {
+        res.status(400).json({ error: 'feeType must be free, paid, or reservable.' });
+        return;
+      }
+      const feeNote = sanitizeText(req.body?.feeNote, 160) || null;
+      const feeVerified = Boolean(req.body?.feeVerified);
+
+      await db.updateLaneFee(laneId, { feeType, feeNote, feeVerified });
+      lane.feeType = feeType;
+      lane.feeNote = feeNote ?? undefined;
+      lane.feeVerified = feeVerified;
+
+      await db.addAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'admin',
+        action: 'UPDATE_LANE_FEE',
+        targetType: 'LANE',
+        targetId: laneId,
+        details: `feeType=${feeType}, verified=${feeVerified}${feeNote ? `, note=${feeNote}` : ''}`,
+      });
+      const snapshot = await buildSnapshot();
+      await broadcastState();
+      res.json({ ok: true, lane: snapshot.lanes.find((l) => l.id === laneId), state: snapshot });
+    })
+  );
+
   app.post(
     '/api/admin/parity',
     asyncRoute(async (req: Request, res: Response) => {
@@ -1925,7 +1991,10 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         return;
       }
 
-      const best = recommendBestLane(snapshot.lanes, vehicleType, 'ALL', lat, lng);
+      const freeCandidates = snapshot.lanes.filter((l) => l.feeType === 'free');
+      const best =
+        recommendBestLane(freeCandidates, vehicleType, 'ALL', lat, lng) ??
+        recommendBestLane(snapshot.lanes, vehicleType, 'ALL', lat, lng);
       if (!best) {
         res.json({
           ok: true,
@@ -1938,9 +2007,10 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       }
       const freeSpots = vehicleType === '2W' ? best.free2W : best.free4W;
       const distanceMeters = haversineDistanceMeters(lat, lng, best.center[0], best.center[1]);
+      const feeLabel = best.feeType === 'free' ? 'Free public parking' : best.feeType === 'paid' ? 'Paid' : 'Reservable';
       const reply = [
         `GullyPass · ${snapshot.effectiveParity} Day Legal`,
-        `Nearest ${vehicleType} lane: ${best.name} (${best.area})`,
+        `Nearest ${vehicleType} lane: ${best.name} (${best.area}) · ${feeLabel}`,
         `Open spots: ${freeSpots} FREE · Walk: ${best.walkMinutes} min (${distanceMeters}m)`,
         `Status: ${best.status} · Confidence: ${best.confidence}%`,
         `Directions: ${best.googleMapsUrl}`,
