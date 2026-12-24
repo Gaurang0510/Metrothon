@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+import { Drawer } from './ui/Drawer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import type { AreaId, VehicleType } from '../../../shared/types';
@@ -40,7 +42,7 @@ export function VoiceAssistantBar({
   onApplySearch: (opts: {
     area: AreaId | 'ALL';
     vehicleType: VehicleType;
-    freeOnly: boolean;
+    fee: VoiceIntent['fee'];
     nearMe: boolean;
   }) => void;
   lastSpokenAnswer: string | null;
@@ -49,6 +51,7 @@ export function VoiceAssistantBar({
   const recognitionCtor = getSpeechRecognitionCtor();
   const speechSupported = Boolean(recognitionCtor);
 
+  const [open, setOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [heardText, setHeardText] = useState<string | null>(null);
   const [pendingIntent, setPendingIntent] = useState<VoiceIntent | null>(null);
@@ -169,10 +172,11 @@ export function VoiceAssistantBar({
       speak(t('voice.askArea'));
       return;
     }
+    setOpen(false);
     onApplySearch({
       area: pendingIntent.area ?? 'ALL',
       vehicleType: pendingIntent.vehicleType ?? '2W',
-      freeOnly: pendingIntent.freeOnly,
+      fee: pendingIntent.fee,
       nearMe: pendingIntent.nearMe,
     });
     setHeardText(null);
@@ -187,10 +191,11 @@ export function VoiceAssistantBar({
       area: choice.area ?? pendingIntent.area,
       nearMe: choice.nearMe ?? pendingIntent.nearMe,
     };
+    setOpen(false);
     onApplySearch({
       area: next.area ?? 'ALL',
       vehicleType: next.vehicleType ?? '2W',
-      freeOnly: next.freeOnly,
+      fee: next.fee,
       nearMe: next.nearMe,
     });
     setHeardText(null);
@@ -198,143 +203,161 @@ export function VoiceAssistantBar({
     setFollowUp(null);
   };
 
-  if (!speechSupported) {
-    return (
-      <div className="glass-inset rounded-2xl px-4 py-3 text-label-sm text-[var(--pe-ink-muted)]">
-        {t('voice.unsupported')}
-      </div>
-    );
-  }
+  const close = () => {
+    if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+    recRef.current?.abort();
+    setOpen(false);
+  };
 
   return (
-    <section
-      aria-label={t('voice.speak')}
-      className="glass-card rounded-[24px] p-4 flex flex-col gap-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={startListening}
-          disabled={listening}
-          className={`min-h-[64px] min-w-[140px] px-6 py-3 rounded-full font-bold text-base inline-flex items-center justify-center gap-2.5 shadow-sm transition-all ${
-            listening
-              ? 'bg-emerald-500 text-[#062118] animate-pulse'
-              : 'glass-cta'
-          }`}
-        >
-          <Mic className="w-6 h-6 shrink-0" aria-hidden="true" />
-          <span>{listening ? t('voice.listening') : t('voice.speak')}</span>
-        </button>
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={t('voice.speak')}
+        onClick={() => {
+          setVoiceError(null);
+          setOpen(true);
+        }}
+        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full min-h-12 min-w-12 sm:px-5 text-sm font-bold border border-[var(--pe-free-border)] bg-[var(--pe-free-bg)] text-[var(--pe-free-ink)] hover:brightness-95"
+      >
+        <Mic className="size-5" aria-hidden="true" />
+        <span className="hidden sm:inline">{t('voice.speak')}</span>
+      </button>
+      {open && createPortal(
+        <Drawer open={open} onClose={close} title={t('voice.speak')} side="bottom">
+          {!speechSupported ? <p>{t('voice.unsupported')}</p> : (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={startListening}
+                  disabled={listening}
+                  className={`min-h-[64px] min-w-[140px] px-6 py-3 rounded-full font-bold text-base inline-flex items-center justify-center gap-2.5 shadow-sm transition-all ${
+                    listening
+                      ? 'bg-emerald-500 text-[#062118] animate-pulse'
+                      : 'glass-cta'
+                  }`}
+                >
+                  <Mic className="w-6 h-6 shrink-0" aria-hidden="true" />
+                  <span>{listening ? t('voice.listening') : t('voice.speak')}</span>
+                </button>
 
-        <div className="flex items-center gap-2">
-          {lastSpokenAnswer && (
-            <button
-              type="button"
-              onClick={() => speak(lastSpokenAnswer)}
-              className="min-h-[44px] px-3.5 py-2 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] inline-flex items-center gap-1.5"
-            >
-              <RotateCcw className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
-              <span>{t('voice.replay')}</span>
-            </button>
+                <div className="flex items-center gap-2">
+                  {lastSpokenAnswer && (
+                    <button
+                      type="button"
+                      onClick={() => speak(lastSpokenAnswer)}
+                      className="min-h-[44px] px-3.5 py-2 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] inline-flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                      <span>{t('voice.replay')}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-pressed={muted}
+                    onClick={() => {
+                      setMuted((m) => !m);
+                      if (!muted && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+                    }}
+                    aria-label={muted ? t('voice.unmute') : t('voice.mute')}
+                    className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] inline-flex items-center gap-1.5"
+                  >
+                    {muted ? (
+                      <VolumeX className="w-4 h-4 text-amber-500" aria-hidden="true" />
+                    ) : (
+                      <Volume2 className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                    )}
+                    <span className="hidden sm:inline">{muted ? t('voice.unmute') : t('voice.mute')}</span>
+                  </button>
+                </div>
+              </div>
+
+              {showPrivacyNotice && (
+                <p className="text-label-sm text-[var(--pe-ink-muted)]">{t('voice.privacy')}</p>
+              )}
+
+              {voiceError && (
+                <p role="alert" className="text-label-sm font-semibold text-amber-700 dark:text-amber-300">
+                  {voiceError}
+                </p>
+              )}
+
+              {heardText && !followUp && (
+                <div className="glass-inset rounded-2xl p-4 flex flex-col gap-3">
+                  <div>
+                    <span className="text-label-sm text-[var(--pe-ink-muted)]">{t('voice.heard')}</span>
+                    <p className="text-xl font-bold text-[var(--pe-ink)] mt-0.5">“{heardText}”</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleConfirmHeard}
+                      className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-cta text-base font-bold"
+                    >
+                      {t('voice.yesSearch')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={startListening}
+                      className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-pill text-base font-bold text-[var(--pe-ink)]"
+                    >
+                      {t('voice.tryAgain')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {followUp === 'VEHICLE' && (
+                <div className="glass-inset rounded-2xl p-4 flex flex-col gap-3">
+                  <p className="text-base font-bold text-[var(--pe-ink)]">{t('voice.askVehicle')}</p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleFollowUpChoice({ vehicleType: '2W' })}
+                      className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-cta text-base font-bold"
+                    >
+                      {t('picker.twoWheeler')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFollowUpChoice({ vehicleType: '4W' })}
+                      className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-pill text-base font-bold text-[var(--pe-ink)]"
+                    >
+                      {t('picker.fourWheeler')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {followUp === 'AREA_OR_NEAR' && (
+                <div className="glass-inset rounded-2xl p-4 flex flex-col gap-3">
+                  <p className="text-base font-bold text-[var(--pe-ink)]">{t('voice.askArea')}</p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleFollowUpChoice({ nearMe: true })}
+                      className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-cta text-base font-bold"
+                    >
+                      {t('driver.nearest')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFollowUpChoice({ area: 'Sitabuldi' })}
+                      className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-pill text-base font-bold text-[var(--pe-ink)]"
+                    >
+                      Sitabuldi
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
-          <button
-            type="button"
-            aria-pressed={muted}
-            onClick={() => {
-              setMuted((m) => !m);
-              if (!muted && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-            }}
-            aria-label={muted ? t('voice.unmute') : t('voice.mute')}
-            className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] inline-flex items-center gap-1.5"
-          >
-            {muted ? (
-              <VolumeX className="w-4 h-4 text-amber-500" aria-hidden="true" />
-            ) : (
-              <Volume2 className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline">{muted ? t('voice.unmute') : t('voice.mute')}</span>
-          </button>
-        </div>
-      </div>
-
-      {showPrivacyNotice && (
-        <p className="text-label-sm text-[var(--pe-ink-muted)]">{t('voice.privacy')}</p>
+        </Drawer>,
+        document.body
       )}
-
-      {voiceError && (
-        <p role="alert" className="text-label-sm font-semibold text-amber-700 dark:text-amber-300">
-          {voiceError}
-        </p>
-      )}
-
-      {heardText && !followUp && (
-        <div className="glass-inset rounded-2xl p-4 flex flex-col gap-3">
-          <div>
-            <span className="text-label-sm text-[var(--pe-ink-muted)]">{t('voice.heard')}</span>
-            <p className="text-xl font-bold text-[var(--pe-ink)] mt-0.5">“{heardText}”</p>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={handleConfirmHeard}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-cta text-base font-bold"
-            >
-              {t('voice.yesSearch')}
-            </button>
-            <button
-              type="button"
-              onClick={startListening}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-pill text-base font-bold text-[var(--pe-ink)]"
-            >
-              {t('voice.tryAgain')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {followUp === 'VEHICLE' && (
-        <div className="glass-inset rounded-2xl p-4 flex flex-col gap-3">
-          <p className="text-base font-bold text-[var(--pe-ink)]">{t('voice.askVehicle')}</p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => handleFollowUpChoice({ vehicleType: '2W' })}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-cta text-base font-bold"
-            >
-              {t('picker.twoWheeler')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleFollowUpChoice({ vehicleType: '4W' })}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-pill text-base font-bold text-[var(--pe-ink)]"
-            >
-              {t('picker.fourWheeler')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {followUp === 'AREA_OR_NEAR' && (
-        <div className="glass-inset rounded-2xl p-4 flex flex-col gap-3">
-          <p className="text-base font-bold text-[var(--pe-ink)]">{t('voice.askArea')}</p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => handleFollowUpChoice({ nearMe: true })}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-cta text-base font-bold"
-            >
-              {t('driver.nearest')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleFollowUpChoice({ area: 'Sitabuldi' })}
-              className="min-h-[48px] px-4 py-2.5 rounded-2xl glass-pill text-base font-bold text-[var(--pe-ink)]"
-            >
-              Sitabuldi
-            </button>
-          </div>
-        </div>
-      )}
-    </section>
+    </>
   );
 }

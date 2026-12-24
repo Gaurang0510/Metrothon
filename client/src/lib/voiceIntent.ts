@@ -1,9 +1,11 @@
+import type { ParkingType } from './parkingType';
 import type { AreaId, VehicleType } from '../../../shared/types';
 
 export interface VoiceIntent {
   area: AreaId | null;
   vehicleType: VehicleType | null;
   freeOnly: boolean;
+  fee?: ParkingType;
   nearMe: boolean;
   missing: 'AREA_OR_NEAR' | 'VEHICLE' | null;
 }
@@ -47,6 +49,8 @@ const FOUR_WHEELER_TERMS = [
 ];
 
 const FREE_TERMS = ['free', 'फ्री', 'मुफ्त', 'मुफ़्त', 'मोफत'];
+
+const PAID_TERMS = ['paid', 'पेड', 'सशुल्क', 'शुल्क वाली'];
 
 const NEAR_ME_TERMS = [
   'near me',
@@ -94,6 +98,7 @@ export function parseVoiceIntent(transcript: string): VoiceIntent {
     area,
     vehicleType,
     freeOnly,
+    fee: freeOnly ? 'free' : PAID_TERMS.some((term) => text.includes(term)) ? 'paid' : undefined,
     nearMe,
     missing,
   };

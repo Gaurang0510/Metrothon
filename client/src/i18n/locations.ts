@@ -8,6 +8,15 @@ const AREA_LABELS: Record<AreaId, Record<AppLocale, string>> = {
 };
 
 const LANE_NAMES: Record<string, { hi: string; mr: string }> = {
+  'sitabuldi-free-manas': { hi: 'मानस चौक साइड लेन', mr: 'मानस चौक बाजूची लेन' },
+  'sitabuldi-free-cotton': { hi: 'कॉटन मार्केट पूर्वी लेन', mr: 'कॉटन मार्केट पूर्व लेन' },
+  'dharampeth-free-canal': { hi: 'नहर उद्यान लेन', mr: 'कालवा उद्यान लेन' },
+  'dharampeth-free-sudama': { hi: 'सुदामा पश्चिमी लेन', mr: 'सुदामा पश्चिम लेन' },
+  'sadar-free-gaddi': { hi: 'गड्डी गोदाम लिंक लेन', mr: 'गड्डी गोदाम जोड लेन' },
+  'sadar-free-mount': { hi: 'माउंट रोड पूर्वी लेन', mr: 'माउंट रोड पूर्व लेन' },
+  'sitabuldi-paid-demo': { hi: 'मेट्रो लिंक लेन', mr: 'मेट्रो लिंक लेन' },
+  'dharampeth-paid-demo': { hi: 'बाज़ार चौक लेन', mr: 'बाजार चौक लेन' },
+  'sadar-paid-demo': { hi: 'छावनी लिंक लेन', mr: 'कॅन्टोन्मेंट लिंक लेन' },
   'variety-square-2': {
     hi: 'वैरायटी चौक साइड लेन 2',
     mr: 'व्हेरायटी चौक साईड लेन २',
@@ -43,6 +52,15 @@ const LANE_NAMES: Record<string, { hi: string; mr: string }> = {
 };
 
 const LANE_LANDMARKS: Record<string, { hi: string; mr: string }> = {
+  'sitabuldi-free-manas': { hi: 'मानस चौक के पश्चिम में', mr: 'मानस चौकाच्या पश्चिमेला' },
+  'sitabuldi-free-cotton': { hi: 'घाट रोड के पूर्व में', mr: 'घाट रोडच्या पूर्वेला' },
+  'dharampeth-free-canal': { hi: 'कैनाल रोड के उत्तर में', mr: 'कॅनॉल रोडच्या उत्तरेला' },
+  'dharampeth-free-sudama': { hi: 'सुदामा टॉकीज़ के पश्चिम में', mr: 'सुदामा टॉकीजच्या पश्चिमेला' },
+  'sadar-free-gaddi': { hi: 'गड्डी गोदाम चौक के पश्चिम में', mr: 'गड्डी गोदाम चौकाच्या पश्चिमेला' },
+  'sadar-free-mount': { hi: 'स्मृति चौक के पूर्व में', mr: 'स्मृती चौकाच्या पूर्वेला' },
+  'sitabuldi-paid-demo': { hi: 'वैरायटी चौक के पास', mr: 'व्हेरायटी चौकाजवळ' },
+  'dharampeth-paid-demo': { hi: 'झेंडा चौक के पास', mr: 'झेंडा चौकाजवळ' },
+  'sadar-paid-demo': { hi: 'रेसिडेंसी रोड के पास', mr: 'रेसिडेंसी रोडजवळ' },
   'variety-square-2': {
     hi: 'वैरायटी चौक / सेंट्रल बाजार रोड के पास',
     mr: 'व्हेरायटी चौक / सेंट्रल बाजार रोडजवळ',

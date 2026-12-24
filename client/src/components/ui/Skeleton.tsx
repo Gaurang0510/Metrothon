@@ -1,7 +1,7 @@
 export function DriverSkeleton() {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-5" aria-busy="true" aria-label="Loading parking discovery">
-      <div className="h-24 rounded-[26px] skeleton" />
+    <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading parking discovery">
+      <div className="h-11 rounded-[26px] skeleton" />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-5 flex flex-col gap-4">
           <div className="h-56 rounded-[24px] skeleton" />

@@ -1,6 +1,36 @@
 import type { PersistedStore, SeedLane } from './types.ts';
 import { CHECKIN_DURATION_MS } from './types.ts';
 
+// Illustrative parking locations for the pilot, not verified municipal facilities.
+function sampleLane(
+  feeType: 'free' | 'paid', slug: string,
+  area: SeedLane['area'], name: string, localName: string, landmark: string,
+  center: SeedLane['center'], start: SeedLane['center'], end: SeedLane['center'],
+  capacity2W = 24, capacity4W = 10
+): SeedLane {
+  const isFree = feeType === 'free';
+  const ruleText = isFree ? 'Free parking on all days' : 'Paid parking on both sides';
+  const ruleMr = isFree ? 'सर्व दिवस मोफत पार्किंग' : 'दोन्ही बाजूंना सशुल्क पार्किंग';
+  return {
+    id: [area.toLowerCase(), feeType, slug].join('-'),
+    name, localName, area, landmark, center,
+    coordinates: [start, center, end],
+    capacity2W,
+    capacity4W,
+    walkMinutes: 4,
+    rule: 'all_days',
+    evenRuleText: ruleText,
+    oddRuleText: ruleText,
+    evenRuleMr: ruleMr,
+    oddRuleMr: ruleMr,
+    captainStatus: 'EMPTY',
+    lastReportedAt: 0,
+    feeType,
+    feeNote: isFree ? '[Sample data] Check local signs' : '[Sample data] Demo payment only',
+    feeVerified: false,
+  };
+}
+
 export function createSeedLanes(nowMs: number = Date.now()): SeedLane[] {
   const min = 60 * 1000;
 
@@ -288,6 +318,42 @@ export function createSeedLanes(nowMs: number = Date.now()): SeedLane[] {
       feeNote: 'Needs on-site check',
       feeVerified: false,
     },
+    sampleLane(
+      'paid', 'demo', 'Sitabuldi', 'Metro Link Lane', 'मेट्रो लिंक लेन', 'Near Variety Square',
+      [21.1472, 79.0861], [21.1470, 79.0857], [21.1474, 79.0865]
+    ),
+    sampleLane(
+      'paid', 'demo', 'Dharampeth', 'Market Square Lane', 'बाजार चौक लेन', 'Near Zenda Chowk',
+      [21.1436, 79.0579], [21.1433, 79.0577], [21.1439, 79.0581]
+    ),
+    sampleLane(
+      'paid', 'demo', 'Sadar', 'Cantonment Link Lane', 'कॅन्टोन्मेंट लिंक लेन', 'Near Residency Road',
+      [21.1618, 79.0785], [21.1615, 79.0783], [21.1621, 79.0787]
+    ),
+    sampleLane(
+      'free', 'manas', 'Sitabuldi', 'Manas Square Side Lane', 'मानस चौक बाजूची लेन', 'West of Manas Chowk',
+      [21.14592, 79.08594], [21.14597, 79.08558], [21.14587, 79.08630], 16, 7
+    ),
+    sampleLane(
+      'free', 'cotton', 'Sitabuldi', 'Cotton Market East Lane', 'कॉटन मार्केट पूर्व लेन', 'East of Ghat Road',
+      [21.14390, 79.08990], [21.14355, 79.08985], [21.14425, 79.08995], 20, 8
+    ),
+    sampleLane(
+      'free', 'canal', 'Dharampeth', 'Canal Garden Lane', 'कालवा उद्यान लेन', 'North of Canal Road',
+      [21.14494, 79.05980], [21.14497, 79.05949], [21.14492, 79.06011], 12, 5
+    ),
+    sampleLane(
+      'free', 'sudama', 'Dharampeth', 'Sudama West Lane', 'सुदामा पश्चिम लेन', 'West of Sudama Talkies',
+      [21.14174, 79.05764], [21.14183, 79.05724], [21.14166, 79.05804], 18, 9
+    ),
+    sampleLane(
+      'free', 'gaddi', 'Sadar', 'Gaddi Godam Link Lane', 'गड्डी गोदाम जोड लेन', 'West of Gaddi Godam Square',
+      [21.16220, 79.08190], [21.16185, 79.08188], [21.16255, 79.08192], 14, 6
+    ),
+    sampleLane(
+      'free', 'mount', 'Sadar', 'Mount Road East Lane', 'माउंट रोड पूर्व लेन', 'East of Smriti Square',
+      [21.15880, 79.08390], [21.15843, 79.08397], [21.15917, 79.08383], 22, 8
+    ),
   ];
 }
 

@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { calculateBookingCharge } from '../../../shared/bookings';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import L from 'leaflet';
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
 import {
@@ -22,6 +23,7 @@ interface NagpurMapProps {
   heightClass?: string;
   focusArea?: AreaId | null;
   focusLaneId?: string | null;
+  searchRevision?: number;
   selectedLaneId?: string | null;
   userLocation?: [number, number] | null;
   onRequestLocation?: () => void;
@@ -45,7 +47,7 @@ function createFreeSpaceIcon(
   isPulsing: boolean,
   isSelected: boolean
 ): L.DivIcon {
-  const safeLabel = label.replace(/[^A-Za-z0-9:\s]/g, '');
+  const safeLabel = label.replace(/[^\p{L}\p{M}0-9:₹\s]/gu, '');
   const pulseHtml = isPulsing
     ? `<span class="gullypass-marker-pulse" style="background:${color};"></span>`
     : '';
@@ -69,32 +71,49 @@ function createUserDotIcon(): L.DivIcon {
 }
 
 function MapController({
-  targetCenter,
-  targetZoom,
+  lanes,
+  area,
+  focusLaneId,
+  searchRevision,
 }: {
-  targetCenter: [number, number] | null;
-  targetZoom: number;
+  lanes: ComputedLane[];
+  area: AreaId;
+  focusLaneId: string | null;
+  searchRevision: number;
 }) {
   const map = useMap();
+  const bounds = L.latLngBounds([]);
+  for (const lane of lanes) {
+    if (lane.area !== area || (focusLaneId && lane.id !== focusLaneId)) continue;
+    bounds.extend(lane.center);
+    for (const point of lane.coordinates) bounds.extend(point);
+  }
+  const hasLanes = bounds.isValid();
+  if (!hasLanes) bounds.extend(AREA_CENTERS[area].center);
+  const south = bounds.getSouth();
+  const west = bounds.getWest();
+  const north = bounds.getNorth();
+  const east = bounds.getEast();
 
+  // Depend on geographic bounds, not the snapshot object. Live counts can
+  // refresh without moving the map while a driver is exploring it.
   useEffect(() => {
     const container = map.getContainer();
-    const ro = new ResizeObserver(() => {
+    const fit = () => {
+      // The mobile list tab hides the Leaflet container until Map is selected.
+      if (!container.clientWidth || !container.clientHeight) return;
       map.invalidateSize({ animate: false });
-    });
-    ro.observe(container);
-    const timer = window.setTimeout(() => map.invalidateSize({ animate: false }), 180);
-    return () => {
-      ro.disconnect();
-      window.clearTimeout(timer);
+      map.fitBounds([[south, west], [north, east]], {
+        paddingTopLeft: [55, 86],
+        paddingBottomRight: [55, 64],
+        maxZoom: hasLanes ? 17 : AREA_CENTERS[area].zoom,
+        animate: false,
+      });
     };
-  }, [map]);
-
-  useEffect(() => {
-    if (targetCenter) {
-      map.flyTo(targetCenter, targetZoom, { duration: 0.65 });
-    }
-  }, [map, targetCenter, targetZoom]);
+    const observer = new ResizeObserver(fit);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [map, south, west, north, east, hasLanes, area, searchRevision]);
 
   return null;
 }
@@ -112,7 +131,7 @@ function LanePopupCard({
 }) {
   const { t, locale } = useI18n();
   const checkinVehicle: VehicleType = vehicleType ?? (lane.free2W > 0 ? '2W' : '4W');
-  const rateText = checkinVehicle === '2W' ? '₹10/hr' : '₹30/hr';
+  const rateText = t('driver.hourlyRate', { price: calculateBookingCharge(checkinVehicle, 60) });
   const popupFreeText = vehicleType
     ? `${vehicleType === '2W' ? lane.free2W : lane.free4W} / ${vehicleType === '2W' ? lane.capacity2W : lane.capacity4W} ${vehicleType}`
     : `2W: ${lane.free2W} · 4W: ${lane.free4W}`;
@@ -135,6 +154,7 @@ function LanePopupCard({
       <div className="flex flex-wrap items-center gap-1.5">
         <LaneStatusPill status={lane.status} compact />
         <FeeBadge feeType={lane.feeType} compact />
+        {lane.feeNote?.startsWith('[Sample data]') && <span>{t('impact.sampleBadge')}</span>}
         <span
           className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
             lane.isLegalToday
@@ -204,6 +224,7 @@ export function NagpurMap({
   heightClass = 'h-[520px]',
   focusArea = null,
   focusLaneId = null,
+  searchRevision = 0,
   selectedLaneId = null,
   userLocation = null,
   onRequestLocation,
@@ -214,30 +235,22 @@ export function NagpurMap({
   compact = false,
 }: NagpurMapProps) {
   const { t, locale } = useI18n();
-  const [activeJump, setActiveJump] = useState<AreaId>('Sitabuldi');
-  const [flyTarget, setFlyTarget] = useState<{ center: [number, number]; zoom: number } | null>(null);
-  const lastFocusLaneRef = useRef<string | null>(null);
-
+  const areas = (Object.keys(AREA_CENTERS) as AreaId[]).filter((area) => lanes.some((lane) => lane.area === area));
+  const [jump, setJump] = useState<{ area: AreaId; laneId: string | null; revision: number }>({
+    area: 'Sitabuldi', laneId: null, revision: 0,
+  });
+  const focusedArea = lanes.find((lane) => lane.id === focusLaneId)?.area;
   useEffect(() => {
-    if (focusArea && AREA_CENTERS[focusArea]) {
-      setActiveJump(focusArea);
-      setFlyTarget({ center: AREA_CENTERS[focusArea].center, zoom: AREA_CENTERS[focusArea].zoom });
-    }
-  }, [focusArea]);
+    setJump((prev) => ({
+      area: focusArea ?? focusedArea ?? prev.area,
+      laneId: focusLaneId,
+      revision: prev.revision + 1,
+    }));
+  }, [focusArea, focusLaneId, focusedArea]);
 
-  useEffect(() => {
-    if (!focusLaneId || focusLaneId === lastFocusLaneRef.current) return;
-    const lane = lanes.find((l) => l.id === focusLaneId);
-    if (lane) {
-      lastFocusLaneRef.current = focusLaneId;
-      setActiveJump(lane.area);
-      setFlyTarget({ center: lane.center, zoom: 17 });
-    }
-  }, [focusLaneId, lanes]);
-
+  const activeJump = focusArea ?? (areas.includes(jump.area) ? jump.area : areas[0] ?? 'Sitabuldi');
   const handleJump = (area: AreaId) => {
-    setActiveJump(area);
-    setFlyTarget({ center: AREA_CENTERS[area].center, zoom: AREA_CENTERS[area].zoom });
+    setJump((prev) => ({ area, laneId: null, revision: prev.revision + 1 }));
   };
 
   const userIcon = useMemo(() => createUserDotIcon(), []);
@@ -248,38 +261,38 @@ export function NagpurMap({
       const isSelected = lane.id === selectedLaneId;
       if (lane.status === 'GREEN' || lane.status === 'YELLOW') {
         const count = vehicleType ? (vehicleType === '2W' ? lane.free2W : lane.free4W) : lane.totalFree;
-        const suffix = lane.feeType === 'free' ? 'FREE' : 'OPEN';
-        const label = vehicleType ? `${vehicleType}: ${count} ${suffix}` : `${count} ${suffix}`;
+        const suffix = lane.feeType === 'free' ? t('fee.free') : t('fee.paid');
+        const label = `${count} ${suffix}`;
         map.set(lane.id, createFreeSpaceIcon(label, LANE_COLORS[lane.status], true, isSelected));
       } else if (lane.status === 'RED') {
-        map.set(lane.id, createFreeSpaceIcon('FULL', LANE_COLORS.RED, false, isSelected));
+        map.set(lane.id, createFreeSpaceIcon(t('common.full'), LANE_COLORS.RED, false, isSelected));
       } else {
-        map.set(lane.id, createFreeSpaceIcon('CLOSED', LANE_COLORS.DISABLED, false, isSelected));
+        map.set(lane.id, createFreeSpaceIcon(t('common.closed'), LANE_COLORS.DISABLED, false, isSelected));
       }
     }
     return map;
-  }, [lanes, vehicleType, selectedLaneId]);
+  }, [lanes, vehicleType, selectedLaneId, t]);
 
   return (
     <div
-      className={`relative w-full ${heightClass} rounded-[26px] overflow-hidden border border-[var(--pe-glass-border)] shadow-[var(--pe-glass-shadow)] bg-[var(--pe-canvas)]`}
+      className={`relative isolate w-full ${heightClass} rounded-[26px] overflow-hidden border border-[var(--pe-glass-border)] shadow-[var(--pe-glass-shadow)] bg-[var(--pe-canvas)]`}
     >
       {/* Frosted glass area quick-jump strip */}
       <div
-        className="absolute z-[400] top-3 left-14 right-3 flex items-start justify-between gap-2 pointer-events-none"
+        className="absolute z-[400] top-3 left-14 right-3 flex items-start justify-end gap-2 pointer-events-none"
       >
-        <div
-          className="pointer-events-auto flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 rounded-full glass-strong shadow-[var(--shadow-float)] max-w-[calc(100%-52px)]"
+        {areas.length > 1 && <div
+          className="pointer-events-auto mr-auto flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 rounded-full glass-strong shadow-[var(--shadow-float)] max-w-[calc(100%-52px)]"
           aria-label="Quick jump to Nagpur areas"
         >
-          {(Object.keys(AREA_CENTERS) as AreaId[]).map((area) => {
+          {areas.map((area) => {
             const isActive = activeJump === area;
             return (
               <button
                 key={area}
                 type="button"
                 onClick={() => handleJump(area)}
-                className={`px-3 py-1 rounded-full text-label-sm font-semibold whitespace-nowrap transition-all ${
+                className={`px-1.5 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
                   isActive
                     ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-xs'
                     : 'text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
@@ -289,7 +302,7 @@ export function NagpurMap({
               </button>
             );
           })}
-        </div>
+        </div>}
 
         {onRequestLocation && !compact && (
           <button
@@ -306,7 +319,7 @@ export function NagpurMap({
       </div>
 
       <MapContainer
-        center={AREA_CENTERS.Sitabuldi.center}
+        center={AREA_CENTERS[activeJump].center}
         zoom={AREA_CENTERS.Sitabuldi.zoom}
         minZoom={13}
         maxZoom={18}
@@ -320,8 +333,10 @@ export function NagpurMap({
         />
 
         <MapController
-          targetCenter={flyTarget?.center ?? null}
-          targetZoom={flyTarget?.zoom ?? 16}
+          lanes={lanes}
+          area={activeJump}
+          focusLaneId={jump.laneId}
+          searchRevision={searchRevision + jump.revision}
         />
 
         {userLocation && (
@@ -408,7 +423,7 @@ export function NagpurMap({
         <div className="flex flex-nowrap items-center gap-x-2.5 sm:gap-x-3 font-medium whitespace-nowrap">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-1.5 rounded-full bg-[#10b981]" />
-            <span>{t('common.free')}</span>
+            <span>{t('map.available')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-1.5 rounded-full bg-[#f59e0b]" />

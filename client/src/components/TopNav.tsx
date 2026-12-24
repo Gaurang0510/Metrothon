@@ -70,7 +70,7 @@ export function TopNav() {
 
         {/* Desktop Glass Segmented Nav */}
         <nav
-          className="hidden md:flex items-center gap-1 p-1 rounded-full glass-inset"
+          className="hidden lg:flex items-center gap-1 p-1 rounded-full glass-inset"
           aria-label="Primary"
         >
           {navItems.map((item) => {
@@ -99,7 +99,7 @@ export function TopNav() {
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Live sync indicator */}
           <span
-            className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-semibold border ${
+            className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-semibold border ${
               !isOffline
                 ? 'bg-[var(--pe-free-bg)] border-[var(--pe-free-border)] text-[var(--pe-free-ink)]'
                 : 'bg-[var(--pe-err-bg)] border-[var(--pe-err-border)] text-[var(--pe-err-ink)]'
@@ -117,7 +117,7 @@ export function TopNav() {
 
           {/* Plain Date Rule Pill */}
           <span
-            className="hidden sm:inline-flex items-center px-3 py-1 rounded-full glass-pill text-[var(--pe-ink)] text-label-sm font-semibold whitespace-nowrap"
+            className="hidden xl:inline-flex items-center px-3 py-1 rounded-full glass-pill text-[var(--pe-ink)] text-label-sm font-semibold whitespace-nowrap"
             title="Active alternate-day parking rule"
           >
             {t('nav.dayBadge', { parity: t(`parity.${parity}`) })}
@@ -172,7 +172,7 @@ export function TopNav() {
 
           {/* Live dot on compact mobile header */}
           <span
-            className={`md:hidden inline-flex w-2.5 h-2.5 rounded-full ${
+            className={`xl:hidden inline-flex w-2.5 h-2.5 rounded-full ${
               !isOffline ? 'bg-[#10b981]' : 'bg-[#dc2626]'
             }`}
             title={syncLabel}
@@ -185,7 +185,7 @@ export function TopNav() {
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileMenuOpen}
-            className="md:hidden w-9 h-9 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink)]"
+            className="lg:hidden w-9 h-9 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink)]"
           >
             {mobileMenuOpen ? (
               <X className="w-4 h-4" aria-hidden="true" />
@@ -199,7 +199,7 @@ export function TopNav() {
       {/* Mobile Glass Drawer */}
       {mobileMenuOpen && (
         <nav
-          className="md:hidden border-t border-[var(--pe-border)] glass-strong px-3 py-3 flex flex-col gap-1 animate-fade-up"
+          className="lg:hidden border-t border-[var(--pe-border)] glass-strong px-3 py-3 flex flex-col gap-1 animate-fade-up"
           aria-label="Mobile navigation"
         >
           {navItems.map((item) => {
