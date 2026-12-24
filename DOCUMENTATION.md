@@ -331,3 +331,55 @@ npm run build
   - Project `gullypass-nagpur` is linked to `Gaurang0510/Metrothon` (`main`) and deploys automatically on push.
   - Required Vercel env vars: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_JWKS_URL`, `SUPABASE_SECRET_KEY`.
   - For live Firebase Phone Auth SMS OTP in production, ensure `gullypass-nagpur.vercel.app` is added under **Firebase Console → Authentication → Settings → Authorized domains**.
+
+
+---
+
+## Pilot Usability, Free Parking & Security Updates
+
+### Environment Variables (Vercel & Local)
+- `ADMIN_PASSCODE`: **Required on Vercel / production.** When set, `/api/admin/auth/setup` is completely disabled even in local development.
+- `ALLOW_PREVIEW_OTP`: Set to `true` **only** in local development if no SMS gateway is configured. Must **never** be set to `true` in production (ignored when `NODE_ENV=production` or `VERCEL_ENV=production`).
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_JWKS_URL`, `SUPABASE_SECRET_KEY`: Server uses `SUPABASE_SECRET_KEY` (never exposed to the client bundle).
+
+### Supabase Migrations
+1. `supabase/migrations/20261224120000_free_parking_fee_types.sql`:
+   - Adds `fee_type` (`'free' | 'paid' | 'reservable'`), `fee_note`, and `fee_verified` to `public.lanes`.
+   - Sets existing booking-enabled lanes to `'reservable'` (`fee_verified = true`).
+2. `supabase/migrations/20261224130000_lane_photos.sql`:
+   - Adds `photo_urls text[]`, `photo_captions jsonb`, and `street_view_url text` to `public.lanes`.
+   - Creates the `lane-photos` Storage bucket (public read, no public write; uploads go through Express with `SUPABASE_SECRET_KEY`).
+
+### New & Updated API Endpoints
+- `GET /api/state?fee=free` and `GET /api/lanes?fee=free`: Optional `fee` filter (`free`, `paid`, `reservable`).
+- `POST /api/checkin`, `POST /api/bookings`, `POST /api/whatsapp`, `POST /api/captain/otp/send`: Rate-limited per IP and per `x-device-id` via `consume_auth_attempt` (returns HTTP `429` with `Retry-After` and `RATE_LIMITED`).
+- `GET /api/bookings/availability` & `POST /api/bookings`: Rejects `fee_type = 'free'` lanes with HTTP `400` (`FREE_LANE_NO_BOOKING`).
+- `PATCH /api/admin/lanes/:id/fee` (Admin auth): Updates `feeType`, `feeNote`, `feeVerified`.
+- `POST /api/admin/lanes/:id/photos` & `DELETE /api/admin/lanes/:id/photos` (Admin auth): Multipart JPEG/PNG/WebP upload (max 5 MB, max 5 per lane, resized & EXIF-stripped in browser) and deletion.
+
+### New Driver & Admin Features
+- **One-Answer Home**: First-load language (`English` / `हिन्दी` / `मराठी`) and vehicle (`2W` / `4W`) pickers remembered in `localStorage`, followed by a single hero card recommending the best open lane (preferring free public lanes) with a large **Navigate in Google Maps** button, **Open Map**, and **Other lanes**.
+- **Plain Wording & Data Trust**: Status labels (`Plenty`, `Filling`, `Full`, `Closed today`) always pair icons with color; `shared/occupancy.ts` exposes `dataSource` (`CAPTAIN_REPORT` < 60 min vs `TIME_PRIOR` dashed badge); 3-line **How it works** modal.
+- **Driver Flow & Offline Resilience**: One-tap **I'm leaving** button, 50-minute check-in reminder banner, `localStorage` last-known-state fallback with `"Couldn't refresh, showing last known data"` banner and 30s retry, WhatsApp share with `/?lane=<id>` deep link, and a **High contrast / No blur** toggle (`reduced-effects`).
+- **Admin Printable QR Signboards**: Generates printable QR cards per lane opening `/?lane=<id>`.
+- **Multilingual Voice Assistant**: Web Speech API (`en-IN`, `hi-IN`, `mr-IN`) with keyword-matching intent parser (`client/src/lib/voiceIntent.ts`), confirmation buttons before searching, spoken answers (`SpeechSynthesis`) with replay/mute, and 8s timeout.
+  - **Limitations**: Voice recognition requires an active internet connection and a browser supporting `SpeechRecognition` / `webkitSpeechRecognition` (e.g. Chrome on Android/desktop); recognition accuracy varies in street noise; no audio is stored or sent to our servers.
+
+### Automated Tests
+- `npm run test:security` — 10 server security & fee-guard tests.
+- `npm run test:voice` — 30-phrase multilingual voice intent parser tests (EN/HI/MR).
+- `npm run lint` & `npm run build` — TypeScript + Vite production bundle verification.
+
+### Manual Test Checklist
+- [ ] **First-load pickers**: Clear `localStorage`, open `/`, pick language (`English` / `हिन्दी` / `मराठी`) then vehicle (`2W` / `4W`); reload and verify pickers are skipped and `"Change"` re-opens them.
+- [ ] **Hero card with & without location**: Grant GPS and verify distance updates; deny GPS and verify fallback to selected area center without errors.
+- [ ] **Free lane hides payment UI**: Open a `free` lane card and bottom sheet; confirm Reserve Slot, tariff, QR pass, and penalties are completely hidden.
+- [ ] **Booking on free lane rejected**: `POST /api/bookings` or `GET /api/bookings/availability` for a `free` lane returns `400` (`FREE_LANE_NO_BOOKING`).
+- [ ] **Free only filter**: Toggle `"Free only"` chip (desktop & mobile filter drawer) and verify only free lanes appear.
+- [ ] **Photo upload & remove**: In `/admin` (signed in), upload a JPEG/PNG/WebP with caption, verify preview and gallery in Driver bottom sheet, then remove it.
+- [ ] **Offline banner**: Disable network in DevTools; reload or wait for poll and verify last known data remains visible with `"Couldn't refresh, showing last known data"`.
+- [ ] **WhatsApp deep link**: Open `/?lane=sitabuldi-free-annex` directly and verify the lane details bottom sheet opens for that lane.
+- [ ] **Leave button**: Tap `"I Parked Here"`, verify `"I'm leaving"` appears beside it and releases the spot on tap.
+- [ ] **Rate limits**: Send >15 `POST /api/checkin` requests from one `x-device-id` and verify HTTP `429` + translated message.
+- [ ] **Admin lockout**: Verify `/api/admin/auth/setup` returns `403` when `ADMIN_PASSCODE` is set or in production.
+- [ ] **Voice in EN / HI / MR**: Test on a low-end Android phone in Chrome for all 3 languages, and test with microphone permission denied and in an unsupported browser.
