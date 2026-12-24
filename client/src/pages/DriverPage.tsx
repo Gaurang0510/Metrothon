@@ -449,6 +449,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     );
   }
 
+  const isSampleLane = (lane: ComputedLane) =>
+    Boolean(lane.lastCaptainNote?.startsWith('[Sample data]')) ||
+    state.checkIns.some(
+      (c) => c.laneId === lane.id && (c.id.startsWith('sample-') || c.id.startsWith('chk-seed-'))
+    );
   const remainingMs = myCheckIn ? Math.max(0, myCheckIn.expiresAt - nowMs) : 0;
   const elapsedMin = myCheckIn ? Math.floor((nowMs - myCheckIn.createdAt) / 60000) : 0;
   const buildWhatsAppShareUrl = (lane: ComputedLane) => {
@@ -602,6 +607,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             {recommended && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <FeeBadge feeType={recommended.feeType} compact />
+                {isSampleLane(recommended) && (
+                  <span className="px-2.5 py-0.5 rounded-full glass-inset text-label-sm font-semibold text-amber-800 dark:text-amber-200">
+                    {t('impact.sampleBadge')}
+                  </span>
+                )}
                 {recommended.feeType === 'free' && (
                   <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">
                     {t('hero.freePreferred')}
@@ -1545,6 +1555,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                         <LaneStatusPill status={lane.status} compact />
                         <FeeBadge feeType={lane.feeType} compact />
                         <DataSourceBadge lane={lane} compact />
+                        {isSampleLane(lane) && (
+                          <span className="px-2 py-0.5 rounded-full glass-inset text-label-sm font-semibold text-amber-800 dark:text-amber-200">
+                            {t('impact.sampleBadge')}
+                          </span>
+                        )}
                       </div>
                       <h2 className="text-title-lg text-[var(--pe-ink)] leading-snug">
                         {getLaneName(lane, locale)}

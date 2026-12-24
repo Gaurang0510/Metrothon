@@ -10,7 +10,9 @@ export function ImpactPanel({ state }: { state: ServerStateSnapshot }) {
   const freeSpotsCount = state.lanes
     .filter((l) => l.isLegalToday && l.feeType === 'free')
     .reduce((sum, l) => sum + l.totalFree, 0);
-  const hasSeededOnly = state.checkIns.every((c) => c.id.startsWith('chk-seed-'));
+  const hasSeededOrSample = state.checkIns.some(
+    (c) => c.id.startsWith('chk-seed-') || c.id.startsWith('sample-')
+  );
 
   return (
     <section
@@ -22,8 +24,8 @@ export function ImpactPanel({ state }: { state: ServerStateSnapshot }) {
           <BarChart3 className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
           <h2 className="text-title-md text-[var(--pe-ink)]">{t('impact.title')}</h2>
         </div>
-        {hasSeededOnly && (
-          <span className="px-2.5 py-0.5 rounded-full glass-inset text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+        {hasSeededOrSample && (
+          <span className="px-2.5 py-0.5 rounded-full glass-inset text-label-sm font-semibold text-amber-800 dark:text-amber-200">
             {t('impact.sampleBadge')}
           </span>
         )}
