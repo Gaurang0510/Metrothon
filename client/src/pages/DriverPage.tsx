@@ -334,7 +334,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     >
       <VoiceAssistantBar
         lastSpokenAnswer={voiceAnswer}
-        onApplySearch={async ({ area, vehicleType: nextVehicle, fee, nearMe }) => {
+        userCoords={userCoords}
+        onApplySearch={async ({ area, vehicleType: nextVehicle, fee, nearMe, action, laneId, spokenReply }) => {
           const nextType = fee ?? parkingType;
           resetFilters();
           setSelectedArea(area);
@@ -345,24 +346,37 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           const pool = state.lanes.filter((lane) =>
             parkingTypeFor(lane.feeType) === nextType && (area === 'ALL' || lane.area === area)
           );
-          const match = nearMe && coords
-            ? findNearestFreeLane(pool, nextVehicle, coords.lat, coords.lng)?.lane
-            : recommendBestLane(pool, nextVehicle, area, coords?.lat, coords?.lng);
+          const explicitLane = laneId ? state.lanes.find((l) => l.id === laneId) : undefined;
+          const match =
+            explicitLane ??
+            (nearMe && coords
+              ? findNearestFreeLane(pool, nextVehicle, coords.lat, coords.lng)?.lane
+              : recommendBestLane(pool, nextVehicle, area, coords?.lat, coords?.lng));
           if (nearMe && coords) setSortBy('NEAREST');
           if (!match) {
-            setVoiceAnswer(t('driver.noMatchTitle'));
+            setVoiceAnswer(spokenReply ?? t('driver.noMatchTitle'));
             return;
           }
+          setParkingType(parkingTypeFor(match.feeType));
           handleSelectLane(match.id, true);
-          const spots = nextVehicle === '2W' ? match.free2W : match.free4W;
-          const lane = getLaneName(match, locale);
-          setVoiceAnswer(coords
-            ? t('voice.answerSpoken', {
-                lane, spots,
-                dist: Math.round(haversineDistanceMeters(coords.lat, coords.lng, ...match.center)),
-              })
-            : t('voice.answerSpokenNoDist', { lane, spots })
-          );
+          if (action === 'RESERVE' && match.feeType !== 'free' && match.isLegalToday) {
+            handleOpenReserve(match, nextVehicle);
+          } else if (action === 'DIRECTIONS') {
+            window.open(match.googleMapsUrl, '_blank', 'noopener,noreferrer');
+          }
+          if (spokenReply) {
+            setVoiceAnswer(spokenReply);
+          } else {
+            const spots = nextVehicle === '2W' ? match.free2W : match.free4W;
+            const lane = getLaneName(match, locale);
+            setVoiceAnswer(coords
+              ? t('voice.answerSpoken', {
+                  lane, spots,
+                  dist: Math.round(haversineDistanceMeters(coords.lat, coords.lng, ...match.center)),
+                })
+              : t('voice.answerSpokenNoDist', { lane, spots })
+            );
+          }
         }}
       />
     </ParkingFinder>
