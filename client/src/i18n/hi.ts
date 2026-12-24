@@ -397,7 +397,7 @@ export const hi: Record<TranslationKey, string> = {
   'hero.navigateMaps': 'Google Maps में रास्ता देखें',
   'hero.otherLanes': 'अन्य लेन',
   'hero.freePreferred': 'मुफ़्त सार्वजनिक पार्किंग को प्राथमिकता',
-  'hero.more': 'और देखें (नक्शा, आंकड़े और बुकिंग)',
+  'hero.more': 'और देखें (आंकड़े और बुकिंग)',
   'hero.less': 'कम दिखाएं',
   'hero.openMap': 'नक्शा खोलें',
 

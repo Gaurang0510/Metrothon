@@ -1442,7 +1442,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       )}
 
       {/* Main Split Discovery Area */}
-      {(compact || showMore) && (
       <div
         id="driver-lanes-section"
         className={
@@ -1700,7 +1699,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           )}
         </div>
       </div>
-      )}
 
       {/* Reservations & QR Passes */}
       {!compact && showMore && (

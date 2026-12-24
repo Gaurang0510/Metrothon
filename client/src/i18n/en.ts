@@ -415,7 +415,7 @@ export const en = {
   'hero.navigateMaps': 'Navigate in Google Maps',
   'hero.otherLanes': 'Other lanes',
   'hero.freePreferred': 'Free public parking preferred',
-  'hero.more': 'More (Map, Stats & Bookings)',
+  'hero.more': 'More (Stats & Bookings)',
   'hero.less': 'Show less',
   'hero.openMap': 'Open Map',
 
