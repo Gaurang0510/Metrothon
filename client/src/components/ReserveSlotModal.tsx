@@ -16,7 +16,6 @@ import {
   formatDurationLabel,
   normalizeVehicleReg,
 } from '../../../shared/bookings';
-import { getCalendarParity, isRuleLegalOnParity } from '../../../shared/occupancy';
 import { useGullyPass } from '../context/GullyPassContext';
 import type { AvailabilityResult } from '../context/GullyPassContext';
 import { useI18n } from '../i18n';
@@ -345,7 +344,6 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                         const d = new Date();
                         d.setDate(d.getDate() + opt.offset);
                         const val = toDateInputValue(d);
-                        const parity = opt.offset === 0 ? (lane.isLegalToday ? 'LEGAL' : 'RESTRICTED') : (isRuleLegalOnParity(lane.rule, getCalendarParity(d)) ? 'LEGAL' : 'RESTRICTED');
                         const selected = dateStr === val;
                         const dayText = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
                         return (
@@ -359,18 +357,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                                 : 'bg-white border-[#e5eae7] text-[#172b2a] hover:bg-[#f7f9f7]'
                             }`}
                           >
-                            <div className="flex items-center justify-between w-full gap-1">
-                              <span className="font-semibold text-label-md">{opt.label}</span>
-                              <span
-                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                                  parity === 'LEGAL'
-                                    ? 'bg-[#10b981]/15 text-[#065f46]'
-                                    : 'bg-[#ef4444]/15 text-[#991b1b]'
-                                }`}
-                              >
-                                {parity === 'LEGAL' ? 'Legal' : 'Closed'}
-                              </span>
-                            </div>
+                            <span className="font-semibold text-label-md">{opt.label}</span>
                             <span className="text-label-sm opacity-80 tabular-nums">{dayText}</span>
                           </button>
                         );
@@ -468,9 +455,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                                 cap: availability.capacity,
                                 vehicle: vehicleType,
                               })
-                            : availability && !availability.isLegalForDate
-                              ? `Closed on ${availability.slotParity} dates (Odd/Even rule)`
-                              : t('booking.unavailable')}
+                            : t('booking.unavailable')}
                       </p>
                       <p className="opacity-85 mt-0.5 tabular-nums">
                         {formatDateTime(startTime)} → {formatDateTime(endTime)} (

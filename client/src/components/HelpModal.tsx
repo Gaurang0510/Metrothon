@@ -166,16 +166,7 @@ export function HelpModal() {
           </section>
 
           {/* How Availability Works */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-label-sm">
-            <div className="p-3.5 rounded-xl bg-[#f7f9f7] border border-[#e5eae7] flex flex-col gap-1">
-              <span className="inline-flex items-center gap-1.5 text-[#172b2a] font-semibold">
-                <ShieldCheck className="w-4 h-4 text-[#087f5b]" aria-hidden="true" />
-                {t('help.oddEvenTitle')}
-              </span>
-              <p className="text-[#64748b] leading-relaxed">
-                {t('help.oddEvenDesc')}
-              </p>
-            </div>
+          <section className="grid grid-cols-1 gap-3 text-label-sm">
             <div className="p-3.5 rounded-xl bg-[#f7f9f7] border border-[#e5eae7] flex flex-col gap-1">
               <span className="inline-flex items-center gap-1.5 text-[#172b2a] font-semibold">
                 <QrCode className="w-4 h-4 text-[#087f5b]" aria-hidden="true" />

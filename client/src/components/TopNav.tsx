@@ -115,13 +115,7 @@ export function TopNav() {
             <span>{syncLabel}</span>
           </span>
 
-          {/* Plain Date Rule Pill */}
-          <span
-            className="hidden xl:inline-flex items-center px-3 py-1 rounded-full glass-pill text-[var(--pe-ink)] text-label-sm font-semibold whitespace-nowrap"
-            title="Active alternate-day parking rule"
-          >
-            {t('nav.dayBadge', { parity: t(`parity.${parity}`) })}
-          </span>
+          {/* Live status indicator */}
 
           {/* Dark / Light Theme Toggle */}
           <button
@@ -223,8 +217,7 @@ export function TopNav() {
               </NavLink>
             );
           })}
-          <div className="mt-2 pt-2 border-t border-[var(--pe-border)] flex items-center justify-between px-3 text-label-sm text-[var(--pe-ink-muted)]">
-            <span>{t('nav.activeRule')}: {t('nav.dayBadge', { parity: t(`parity.${parity}`) })}</span>
+          <div className="mt-2 pt-2 border-t border-[var(--pe-border)] flex items-center justify-end px-3 text-label-sm text-[var(--pe-ink-muted)]">
             <span className={!isOffline ? 'text-[#065f46] dark:text-[#6ee7b7] font-semibold' : 'text-[#991b1b] dark:text-[#fca5a5] font-semibold'}>
               ● {syncLabel}
             </span>

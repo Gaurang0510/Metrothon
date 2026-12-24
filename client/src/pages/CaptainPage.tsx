@@ -333,8 +333,8 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-status-legal-container text-on-status-legal-container text-label-sm">
-            {t('nav.dayBadge', { parity: state.effectiveParity })}
+          <span className="inline-flex items-center px-3 py-1 rounded-full bg-surface-container-high text-on-surface-variant text-label-sm">
+            {t('nav.live')}
           </span>
           <p
             role="status"

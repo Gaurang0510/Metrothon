@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ExternalLink,
   LocateFixed,
-  ShieldCheck,
 } from 'lucide-react';
 import type { AreaId, ComputedLane, ComputedLaneStatus, VehicleType } from '../../../shared/types';
 import { AREA_CENTERS } from '../../../shared/types';
@@ -155,16 +154,7 @@ function LanePopupCard({
         <LaneStatusPill status={lane.status} compact />
         <FeeBadge feeType={lane.feeType} compact />
         {lane.feeNote?.startsWith('[Sample data]') && <span>{t('impact.sampleBadge')}</span>}
-        <span
-          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-            lane.isLegalToday
-              ? 'bg-[var(--pe-free-bg)] border-[var(--pe-free-border)] text-[var(--pe-free-ink)]'
-              : 'bg-[var(--pe-err-bg)] border-[var(--pe-err-border)] text-[var(--pe-err-ink)]'
-          }`}
-        >
-          <ShieldCheck className="w-3 h-3" aria-hidden="true" />
-          {lane.isLegalToday ? t('map.legalToday') : t('map.restricted')}
-        </span>
+        <span className="sr-only">{lane.name}</span>
       </div>
 
       <div className="border-t border-[var(--pe-border)] pt-2.5 flex flex-col gap-1 text-label-sm">
@@ -434,10 +424,6 @@ export function NagpurMap({
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-1.5 rounded-full bg-[#dc2626]" />
             <span>{t('common.full')}</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3.5 h-0 border-t-2 border-dashed border-[#64748b]" />
-            <span>{t('map.ruleClosed')}</span>
           </span>
         </div>
       </div>

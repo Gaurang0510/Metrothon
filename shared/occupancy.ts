@@ -26,10 +26,8 @@ export function getEffectiveParity(override: ParityOverride, date: Date = new Da
   return getCalendarParity(date);
 }
 
-export function isRuleLegalOnParity(rule: ParkingRule, parity: ParityDay): boolean {
-  if (rule === 'all_days') return true;
-  if (rule === 'even_only') return parity === 'EVEN';
-  return parity === 'ODD';
+export function isRuleLegalOnParity(_rule: ParkingRule, _parity: ParityDay): boolean {
+  return true;
 }
 
 export function captainStatusToOccupancy(status: CaptainReportStatus): number {

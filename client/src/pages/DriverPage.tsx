@@ -115,7 +115,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       if (target) {
         deepLinkedRef.current = true;
         setParkingType(parkingTypeFor(target.feeType));
-        setShowClosed(!target.isLegalToday);
         setSelectedLaneId(target.id);
         setFocusLaneId(target.id);
         setDetailLane(target);
@@ -135,7 +134,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [openOnly, setOpenOnly] = useState(false);
   const [parkingType, setParkingType] = useState<ParkingType>('free');
-  const [showClosed, setShowClosed] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('RECOMMENDED');
   const [mobileView, setMobileView] = useState<'LIST' | 'MAP'>('MAP');
   const [searchRevision, setSearchRevision] = useState(0);
@@ -185,7 +183,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     const q = searchQuery.trim().toLowerCase();
     const list = state.lanes.filter((lane) => {
       if (selectedArea !== 'ALL' && lane.area !== selectedArea) return false;
-      if (!showClosed && !lane.isLegalToday) return false;
       if (!compact && parkingTypeFor(lane.feeType) !== parkingType) return false;
       const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
       // Show only available lanes in the selected location unless the user explicitly searches by name
@@ -236,7 +233,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       parkingType === 'free'
         ? state.lanes.filter((lane) => {
             if (selectedArea !== 'ALL' && lane.area !== selectedArea) return false;
-            if (!showClosed && !lane.isLegalToday) return false;
             if (parkingTypeFor(lane.feeType) !== 'paid') return false;
             const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
             if (!lane.isLegalToday || lane.status === 'RED' || freeCount <= 0) return false;
@@ -253,14 +249,13 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           })
         : [];
     return { filteredLanes: list, recommended, matchingPaidLanes };
-  }, [state, compact, locale, selectedArea, searchQuery, openOnly, parkingType, showClosed, sortBy, vehicleType, laneDistances, originPoint]);
+  }, [state, compact, locale, selectedArea, searchQuery, openOnly, parkingType, sortBy, vehicleType, laneDistances, originPoint]);
 
   const resetFilters = () => {
     setSelectedArea('ALL');
     setSearchQuery('');
     setParkingType('free');
     setOpenOnly(false);
-    setShowClosed(false);
     setSortBy('RECOMMENDED');
   };
 
@@ -285,7 +280,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     if (!lane) return;
     resetFilters();
     setParkingType(parkingTypeFor(lane.feeType));
-    setShowClosed(!lane.isLegalToday);
     handleSelectLane(laneId, true);
     document.getElementById('driver-results')?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -510,8 +504,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               span="sm"
               accent="neutral"
               eyebrow={t('driver.todayRuleTitle')}
-              title={t('nav.dayBadge', { parity: t(`parity.${state.effectiveParity}`) })}
-              description={isFreeContext ? t('fee.freeNoBooking') : t('driver.tariffSub')}
+              title={isFreeContext ? t('fee.freeNoBooking') : t('driver.tariffSub')}
               icon={<ShieldCheck className="w-4 h-4" aria-hidden="true" />}
               header={
                 <div className="flex items-baseline gap-2">
@@ -745,12 +738,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               const walkMin = distM !== undefined ? computeWalkMinutes(distM) : lane.walkMinutes;
               const canCheckIn = lane.isLegalToday && lane.status !== 'RED' && freeCount > 0;
               const isDimmed = !lane.isLegalToday || lane.status === 'DISABLED' || lane.status === 'RED' || freeCount <= 0;
-              const ruleTag =
-                lane.rule === 'all_days'
-                  ? t('driver.ruleAllDays')
-                  : lane.rule === 'even_only'
-                    ? t('driver.ruleEvenOnly')
-                    : t('driver.ruleOddOnly');
 
               return (
                 <article
@@ -789,9 +776,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       </h2>
                       <p className="text-label-sm text-[var(--pe-ink-muted)] mt-0.5 truncate">
                         {getAreaLabel(lane.area, locale)} · {getLaneLandmark(lane, locale)}
-                      </p>
-                      <p className="text-label-sm text-[var(--pe-ink-soft)] mt-1">
-                        {t('nav.dayBadge', { parity: t(`parity.${state.effectiveParity}`) })}. {ruleTag}.
                       </p>
                       {!lane.feeVerified && (
                         <p className="text-label-sm text-amber-800 dark:text-amber-200 mt-1">
@@ -1127,18 +1111,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 <ParkingSquare className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
               </div>
 
-              {/* Odd / Even Rules */}
-              <div className="glass-inset rounded-2xl p-4 flex flex-col gap-2 text-label-sm">
-                <h3 className="text-label-md font-semibold text-[var(--pe-ink)]">
-                  {t('driver.altDayRules')}
-                </h3>
+              {/* Live availability note */}
+              <div className="glass-inset rounded-2xl p-4 flex flex-col gap-1.5 text-label-sm">
                 <p className="text-[var(--pe-ink-muted)]">
-                  <strong className="text-[var(--pe-ink)]">{t('driver.evenDates')}:</strong>{' '}
-                  {locale === 'en' ? detailLane.evenRuleText : detailLane.evenRuleMr}
-                </p>
-                <p className="text-[var(--pe-ink-muted)]">
-                  <strong className="text-[var(--pe-ink)]">{t('driver.oddDates')}:</strong>{' '}
-                  {locale === 'en' ? detailLane.oddRuleText : detailLane.oddRuleMr}
+                  {detailLane.feeType === 'free' ? t('fee.freeNoBooking') : t('driver.tariffSub')}
                 </p>
               </div>
 
@@ -1236,30 +1212,17 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
           <div className="flex flex-col gap-2">
             <span className="text-label-sm font-semibold text-[var(--pe-ink)]">{t('driver.availRules')}</span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-pressed={openOnly}
-                onClick={() => setOpenOnly((v) => !v)}
-                className={`min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${openOnly
-                  ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
-                  : 'glass-inset text-[var(--pe-ink)]'
-                  }`}
-              >
-                {t('driver.openOnly')}
-              </button>
-              <button
-                type="button"
-                aria-pressed={showClosed}
-                onClick={() => setShowClosed((v) => !v)}
-                className={`min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${showClosed
-                  ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
-                  : 'glass-inset text-[var(--pe-ink)]'
-                  }`}
-              >
-                {t('driver.showClosed')}
-              </button>
-            </div>
+            <button
+              type="button"
+              aria-pressed={openOnly}
+              onClick={() => setOpenOnly((v) => !v)}
+              className={`w-full min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${openOnly
+                ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                : 'glass-inset text-[var(--pe-ink)]'
+                }`}
+            >
+              {t('driver.openOnly')}
+            </button>
           </div>
 
           <div className="flex flex-col gap-2">

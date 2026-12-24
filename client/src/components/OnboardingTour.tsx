@@ -50,7 +50,7 @@ const ROLE_META: Record<OnboardingRole, { label: string; steps: TourStep[] }> = 
             </li>
             <li className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#f7f9f7] border border-[#e5eae7]">
               <Scale className="w-4 h-4 text-[#087f5b] shrink-0" aria-hidden="true" />
-              <span>Compare distance, tariff, confidence & Odd/Even rules.</span>
+              <span>Compare distance, tariff, and live lane confidence.</span>
             </li>
             <li className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#f7f9f7] border border-[#e5eae7]">
               <QrCode className="w-4 h-4 text-[#087f5b] shrink-0" aria-hidden="true" />
@@ -70,7 +70,7 @@ const ROLE_META: Record<OnboardingRole, { label: string; steps: TourStep[] }> = 
         body: 'Every lane polyline and pulsing pin reflects live occupancy computed from Captain reports, driver check-ins, and Nagpur rush-hour patterns.',
         icon: <Map className="w-6 h-6" aria-hidden="true" />,
         highlights: (
-          <div className="grid grid-cols-2 gap-2 text-label-sm">
+          <div className="grid grid-cols-3 gap-2 text-label-sm">
             <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-[#065f46]">
               <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Green: Available</span>
@@ -83,16 +83,12 @@ const ROLE_META: Record<OnboardingRole, { label: string; steps: TourStep[] }> = 
               <Ban className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Red: Full</span>
             </div>
-            <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#f1f5f9] border border-[#cbd5e1] text-[#334155]">
-              <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Slate: Rule Closed</span>
-            </div>
           </div>
         ),
       },
       {
         title: 'Filter, sort, and compare lanes',
-        body: 'Pick 2W or 4W, filter by area, "Legal Today", or "Open Only", and sort by Recommended, Nearest, Most Free, or Highest Confidence. On mobile, switch between Map and List anytime.',
+        body: 'Pick 2W or 4W, filter by area or "Open Only", and sort by Recommended, Nearest, Most Free, or Highest Confidence. On mobile, switch between Map and List anytime.',
         icon: <Filter className="w-6 h-6" aria-hidden="true" />,
         tip: 'Tariffs are transparent: ₹10/hr for 2W (₹5 per 30 min) and ₹30/hr for 4W (₹15 per 30 min).',
       },
@@ -141,13 +137,8 @@ const ROLE_META: Record<OnboardingRole, { label: string; steps: TourStep[] }> = 
     steps: [
       {
         title: 'Real-time Nagpur live parking view',
-        body: 'Monitor live utilization, active 60-minute check-ins, average confidence, and open legal lanes across Sitabuldi, Dharampeth, and Sadar.',
+        body: 'Monitor live utilization, active 60-minute check-ins, average confidence, and open lanes across Sitabuldi, Dharampeth, and Sadar.',
         icon: <Map className="w-6 h-6" aria-hidden="true" />,
-      },
-      {
-        title: 'Global Odd/Even parity override',
-        body: 'Switch between Auto (calendar day), ODD DAY, or EVEN DAY at any time. Every connected driver map, captain console, and booking check updates immediately via SSE.',
-        icon: <Scale className="w-6 h-6" aria-hidden="true" />,
       },
       {
         title: 'Manage Captains & bookings',

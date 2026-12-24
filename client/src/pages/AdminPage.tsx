@@ -25,7 +25,6 @@ import type {
   CaptainShift,
   EventCategory,
   FeeType,
-  ParityOverride,
   ParkingRecord,
   SystemEvent,
   TelecomOperator,
@@ -169,7 +168,6 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
     loginAdmin,
     loginDemoAdmin,
     logoutAdmin,
-    setParityOverride,
     createAdminLane,
     updateAdminLaneFee,
     checkIn,
@@ -496,10 +494,6 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
     refreshAdminData();
   };
 
-  const handleParity = (override: ParityOverride) => {
-    setParityOverride(override);
-  };
-
   if (adminAuth.envManaged && !adminAuth.configured) {
     if (compact) {
       return (
@@ -720,27 +714,6 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div
-            className={pillGroupClass}
-            role="group"
-            aria-label="Global Odd Even override"
-          >
-            {(['AUTO', 'ODD', 'EVEN'] as ParityOverride[]).map((mode) => {
-              const active = state.parityOverride === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => handleParity(mode)}
-                  aria-pressed={active}
-                  className={pillBtnClass(active) + ' py-1.5 px-3.5 text-xs sm:text-sm'}
-                >
-                  {mode === 'AUTO' ? `Auto (${state.calendarParity})` : `${mode} DAY`}
-                </button>
-              );
-            })}
-          </div>
-
           {!compact && (
             <button
               type="button"
@@ -822,7 +795,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
             accent="amber"
             eyebrow={t('admin.openLegal')}
             title={`${state.kpis.disabledLanes} ${t('common.closed')} · ${state.kpis.fullLanes} ${t('common.full')}`}
-            description={`${state.effectiveParity} Day rule active`}
+            description={`${state.kpis.legalOpenLanes} of ${state.kpis.totalLanes} lanes open`}
             header={
               <p className="font-headline text-3xl font-extrabold text-[var(--pe-ink)] tabular-nums">
                 {state.kpis.legalOpenLanes}/{state.kpis.totalLanes}
@@ -1139,12 +1112,12 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                   {dirtyFeeCount} unsaved {dirtyFeeCount === 1 ? 'change' : 'changes'}
                 </span>
               )}
-              <span className="inline-flex items-center gap-1.5 text-label-sm text-light-on-surface-variant">
-                <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                {dataTab === 'RECORDS'
-                  ? `Auto-purged after ${retentionDays}d`
-                  : t('nav.dayBadge', { parity: state.effectiveParity })}
-              </span>
+              {dataTab === 'RECORDS' && (
+                <span className="inline-flex items-center gap-1.5 text-label-sm text-light-on-surface-variant">
+                  <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {`Auto-purged after ${retentionDays}d`}
+                </span>
+              )}
             </div>
           </div>
 
