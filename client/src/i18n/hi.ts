@@ -6,6 +6,8 @@ export const hi: Record<TranslationKey, string> = {
   'nav.admin': 'एडमिन',
   'nav.demo': 'डेमो',
   'nav.dayBadge': 'आज {parity} तारीख है',
+  'nav.liveUpdated': 'लाइव, {sec} सेकंड पहले अपडेट',
+  'nav.offlineLastData': 'ऑफ़लाइन, पिछला डेटा दिखा रहे हैं',
 
   'common.all': 'सभी',
   'common.cancel': 'रद्द करें',

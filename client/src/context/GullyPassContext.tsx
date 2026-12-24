@@ -97,6 +97,7 @@ export interface QrVerifyResult {
 interface GullyPassContextValue {
   state: ServerStateSnapshot | null;
   connected: boolean;
+  lastUpdatedAt: number | null;
   loading: boolean;
   error: string | null;
   myCheckIn: PublicCheckIn | null;
@@ -229,6 +230,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
 
   const [state, setState] = useState<ServerStateSnapshot | null>(() => readLastState());
   const [connected, setConnected] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(() => (readLastState() ? Date.now() : null));
   const [loading, setLoading] = useState(() => readLastState() === null);
   const [error, setError] = useState<string | null>(null);
   const [myCheckInId, setMyCheckInId] = useState<string | null>(() => readStoredCheckInId());
@@ -328,6 +330,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         if (!isCancelled) {
           setState(data);
           writeLastState(data);
+          setLastUpdatedAt(Date.now());
           if (markConnectedOnSuccess) setConnected(true);
           setLoading(false);
           setError(null);
@@ -359,6 +362,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
             sseFailures = 0;
             setState(parsed);
             writeLastState(parsed);
+            setLastUpdatedAt(Date.now());
             setConnected(true);
             setLoading(false);
             setError(null);
@@ -1361,6 +1365,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
   const value: GullyPassContextValue = {
     state,
     connected,
+    lastUpdatedAt,
     loading,
     error,
     myCheckIn,

@@ -5,6 +5,8 @@ export const en = {
   'nav.admin': 'Admin',
   'nav.demo': 'Demo',
   'nav.dayBadge': 'Today is an {parity} date',
+  'nav.liveUpdated': 'Live, updated {sec}s ago',
+  'nav.offlineLastData': 'Offline, showing last data',
 
   // Common
   'common.all': 'All',

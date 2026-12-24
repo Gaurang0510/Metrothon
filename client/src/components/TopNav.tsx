@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   Compass,
@@ -19,11 +19,23 @@ import { LOCALE_OPTIONS, useI18n } from '../i18n';
 import type { AppLocale } from '../i18n';
 
 export function TopNav() {
-  const { state, connected } = useGullyPass();
+  const { state, connected, error, lastUpdatedAt } = useGullyPass();
   const { openHelp } = useOnboarding();
   const { theme, toggleTheme } = useTheme();
   const { locale, setLocale, t } = useI18n();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const isOffline = Boolean(error);
+  const secondsAgo = lastUpdatedAt !== null ? Math.max(0, Math.floor((nowMs - lastUpdatedAt) / 1000)) : 0;
+  const syncLabel = isOffline
+    ? t('nav.offlineLastData')
+    : t('nav.liveUpdated', { sec: secondsAgo });
 
   const parity = state?.effectiveParity ?? 'EVEN';
 
@@ -87,20 +99,20 @@ export function TopNav() {
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Live sync indicator */}
           <span
-            className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-              connected
+            className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-semibold border ${
+              !isOffline
                 ? 'bg-[var(--pe-free-bg)] border-[var(--pe-free-border)] text-[var(--pe-free-ink)]'
-                : 'bg-[var(--pe-warn-bg)] border-[var(--pe-warn-border)] text-[var(--pe-warn-ink)]'
+                : 'bg-[var(--pe-err-bg)] border-[var(--pe-err-border)] text-[var(--pe-err-ink)]'
             }`}
-            title={connected ? 'Live updates connected' : 'Reconnecting to live stream'}
+            title={syncLabel}
           >
             <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                connected ? 'bg-[#10b981]' : 'bg-[#f59e0b]'
+              className={`w-2 h-2 rounded-full ${
+                !isOffline ? 'bg-[#10b981]' : 'bg-[#dc2626]'
               }`}
               aria-hidden="true"
             />
-            <span>{connected ? t('nav.live') : t('nav.syncing')}</span>
+            <span>{syncLabel}</span>
           </span>
 
           {/* Plain Date Rule Pill */}
@@ -161,10 +173,10 @@ export function TopNav() {
           {/* Live dot on compact mobile header */}
           <span
             className={`md:hidden inline-flex w-2.5 h-2.5 rounded-full ${
-              connected ? 'bg-[#10b981]' : 'bg-[#f59e0b]'
+              !isOffline ? 'bg-[#10b981]' : 'bg-[#dc2626]'
             }`}
-            title={connected ? 'Live updates connected' : 'Syncing'}
-            aria-label={connected ? 'Live updates connected' : 'Syncing'}
+            title={syncLabel}
+            aria-label={syncLabel}
           />
 
           {/* Mobile Menu Toggle (only for Demo route & rule details on mobile) */}
@@ -213,8 +225,8 @@ export function TopNav() {
           })}
           <div className="mt-2 pt-2 border-t border-[var(--pe-border)] flex items-center justify-between px-3 text-label-sm text-[var(--pe-ink-muted)]">
             <span>{t('nav.activeRule')}: {t('nav.dayBadge', { parity: t(`parity.${parity}`) })}</span>
-            <span className={connected ? 'text-[#10b981] font-semibold' : 'text-[#f59e0b]'}>
-              {connected ? `● ${t('nav.live')}` : `● ${t('nav.syncing')}`}
+            <span className={!isOffline ? 'text-[#065f46] dark:text-[#6ee7b7] font-semibold' : 'text-[#991b1b] dark:text-[#fca5a5] font-semibold'}>
+              ● {syncLabel}
             </span>
           </div>
         </nav>

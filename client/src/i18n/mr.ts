@@ -6,6 +6,8 @@ export const mr: Record<TranslationKey, string> = {
   'nav.admin': 'अ‍ॅडमिन',
   'nav.demo': 'डेमो',
   'nav.dayBadge': 'आज {parity} तारीख आहे',
+  'nav.liveUpdated': 'लाइव्ह, {sec} सेकंदांपूर्वी अपडेट',
+  'nav.offlineLastData': 'ऑफलाइन, शेवटची माहिती दाखवत आहे',
 
   'common.all': 'सर्व',
   'common.cancel': 'रद्द करा',
