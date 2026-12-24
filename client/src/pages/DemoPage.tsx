@@ -7,7 +7,7 @@ import { CaptainPage } from './CaptainPage';
 import { AdminPage } from './AdminPage';
 
 export function DemoPage() {
-  const { adminAuth, resetDemo } = useGullyPass();
+  const { adminAuth, demoConfig, resetDemo } = useGullyPass();
   const { openTour } = useOnboarding();
   const { t } = useI18n();
 
@@ -21,6 +21,11 @@ export function DemoPage() {
           </h1>
           <p className="text-body-md text-[#475569] mt-0.5">
             Watch real-time updates propagate instantaneously across Driver, Captain, and Admin views.
+          </p>
+          <p className="text-label-sm text-[#475569] mt-1">
+            Captain demo mobiles: <code className="font-mono font-semibold">9822100001</code> (Sitabuldi),{' '}
+            <code className="font-mono font-semibold">9822100002</code> (Dharampeth) ·{' '}
+            {demoConfig.demoCaptainAvailable ? 'Preview OTP active' : 'Firebase OTP in production'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

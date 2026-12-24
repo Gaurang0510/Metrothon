@@ -472,4 +472,6 @@ export const mr: Record<TranslationKey, string> = {
   'demo.adminNotConfigured': 'डेमो अ‍ॅडमिन लॉगिन बंद आहे (/demo वर सुरू करण्यासाठी सर्व्हरमध्ये DEMO_ADMIN_PASSCODE सेट करा).',
   'demo.captainBtn': 'डेमो कॅप्टन (राजेश देशमुख)',
   'demo.captainDisabled': 'ALLOW_PREVIEW_OTP=true सेट केल्याशिवाय डेमो कॅप्टन लॉगिन बंद आहे.',
+  'demo.adminConfiguredNote': 'या सर्व्हरवर ADMIN_PASSCODE सेट आहे. खाली तुमच्या ADMIN_PASSCODE ने साइन इन करा.',
+  'driver.pickAreaOrGps': 'सर्वात जवळच्या जागेसाठी वर तुमचा परिसर निवडा किंवा "सर्वात जवळ" दाबा.',
 };

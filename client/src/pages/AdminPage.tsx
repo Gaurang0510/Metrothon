@@ -371,6 +371,21 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                 <code className="px-2 py-0.5 rounded bg-light-surface-container font-mono font-bold text-light-on-surface">
                   {demoConfig.demoAdminPasscode}
                 </code>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={async () => {
+                    if (!demoConfig.demoAdminPasscode) return;
+                    setAuthError('');
+                    setAuthBusy(true);
+                    const res = await loginDemoAdmin(demoConfig.demoAdminPasscode);
+                    setAuthBusy(false);
+                    if (!res.ok) setAuthError(res.error ?? 'Invalid demo passcode.');
+                  }}
+                  className="ml-2 px-2.5 py-1 rounded bg-[#10b981] text-[#062118] font-semibold text-label-sm"
+                >
+                  {t('admin.signIn')}
+                </button>
               </p>
               <form
                 onSubmit={async (e) => {
@@ -442,7 +457,11 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                 {adminAuth.configured ? t('admin.loginTitle') : t('admin.setupTitle')}
               </h1>
               <p className="text-label-sm text-light-on-surface-variant">
-                {adminAuth.configured ? t('admin.loginDesc') : t('admin.setupDesc')}
+                {compact && adminAuth.configured
+                  ? t('demo.adminConfiguredNote')
+                  : adminAuth.configured
+                    ? t('admin.loginDesc')
+                    : t('admin.setupDesc')}
               </p>
             </div>
           </div>

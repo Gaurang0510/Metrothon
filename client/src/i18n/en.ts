@@ -497,6 +497,8 @@ export const en = {
   'demo.adminNotConfigured': 'Demo admin sign-in is disabled (set DEMO_ADMIN_PASSCODE in server environment to enable on /demo).',
   'demo.captainBtn': 'Demo captain (Rajesh Deshmukh)',
   'demo.captainDisabled': 'Demo captain sign-in is disabled unless ALLOW_PREVIEW_OTP=true is set.',
+  'demo.adminConfiguredNote': 'Admin passcode is configured on this server. Sign in below using your ADMIN_PASSCODE.',
+  'driver.pickAreaOrGps': 'Pick your area above or tap Nearest for your closest spot.',
 } as const;
 
 export type TranslationKey = keyof typeof en;
