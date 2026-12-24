@@ -564,6 +564,26 @@ export class GullyPassDB {
     assertOk(error, 'updateLaneFee');
   }
 
+  public async insertLane(lane: SeedLane, sortOrder: number): Promise<void> {
+    const row = laneToRow(lane, sortOrder);
+    const { error } = await this.client.from('lanes').insert(row);
+    // Gracefully support databases where migration 20261224130000_lane_photos.sql isn't applied yet
+    if (
+      error &&
+      (error.code === 'PGRST204' ||
+        /photo_captions|photo_urls|street_view_url/.test(error.message ?? ''))
+    ) {
+      const legacyRow: Partial<RawLaneRow> = { ...row };
+      delete legacyRow.photo_urls;
+      delete legacyRow.photo_captions;
+      delete legacyRow.street_view_url;
+      const { error: fallbackErr } = await this.client.from('lanes').insert(legacyRow);
+      assertOk(fallbackErr, 'insertLane');
+      return;
+    }
+    assertOk(error, 'insertLane');
+  }
+
   public async uploadLanePhoto(
     laneId: string,
     fileBuffer: Buffer,

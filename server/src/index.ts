@@ -15,7 +15,9 @@ import type {
   EventCategory,
   FeeType,
   ParityOverride,
+  ParkingRule,
   PersistedStore,
+  SeedLane,
   ServerStateSnapshot,
   SystemEvent,
   TelecomOperator,
@@ -2020,6 +2022,212 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       const snapshot = await buildSnapshot();
       await broadcastState();
       res.json({ ok: true, state: snapshot });
+    })
+  );
+
+  app.post(
+    '/api/admin/lanes',
+    asyncRoute(async (req: Request, res: Response) => {
+      if (!(await requireAdmin(req, res))) return;
+
+      const name = sanitizeText(req.body?.name, 80);
+      if (name.length < 3) {
+        res.status(400).json({ error: 'Lane name must be at least 3 characters.' });
+        return;
+      }
+
+      const localName = sanitizeText(req.body?.localName, 100) || name;
+      const area = sanitizeText(req.body?.area, 20) as AreaId;
+      if (!Object.prototype.hasOwnProperty.call(AREA_CENTERS, area)) {
+        res.status(400).json({ error: 'Area must be Sitabuldi, Dharampeth, or Sadar.' });
+        return;
+      }
+
+      const landmark = sanitizeText(req.body?.landmark, 120);
+      if (landmark.length < 3) {
+        res.status(400).json({ error: 'Landmark must be at least 3 characters.' });
+        return;
+      }
+
+      const rule = sanitizeText(req.body?.rule, 20) as ParkingRule;
+      if (rule !== 'all_days' && rule !== 'even_only' && rule !== 'odd_only') {
+        res.status(400).json({ error: 'Rule must be all_days, even_only, or odd_only.' });
+        return;
+      }
+
+      const feeType = sanitizeText(req.body?.feeType, 20).toLowerCase() as FeeType;
+      if (!VALID_FEE_TYPES.has(feeType)) {
+        res.status(400).json({ error: 'feeType must be free, paid, or reservable.' });
+        return;
+      }
+
+      const feeNote = sanitizeText(req.body?.feeNote, 160) || undefined;
+      const feeVerified = Boolean(req.body?.feeVerified);
+
+      const capacity2W = Math.floor(Number(req.body?.capacity2W));
+      const capacity4W = Math.floor(Number(req.body?.capacity4W));
+      if (!Number.isFinite(capacity2W) || capacity2W < 0 || capacity2W > 500) {
+        res.status(400).json({ error: '2W capacity must be a number between 0 and 500.' });
+        return;
+      }
+      if (!Number.isFinite(capacity4W) || capacity4W < 0 || capacity4W > 500) {
+        res.status(400).json({ error: '4W capacity must be a number between 0 and 500.' });
+        return;
+      }
+      if (capacity2W + capacity4W <= 0) {
+        res.status(400).json({ error: 'Total lane capacity (2W + 4W) must be at least 1.' });
+        return;
+      }
+
+      const walkMinutes = Math.floor(Number(req.body?.walkMinutes));
+      if (!Number.isFinite(walkMinutes) || walkMinutes < 0 || walkMinutes > 60) {
+        res.status(400).json({ error: 'Walk minutes must be a number between 0 and 60.' });
+        return;
+      }
+
+      const rawCenter = req.body?.center;
+      const lat = Array.isArray(rawCenter) ? Number(rawCenter[0]) : NaN;
+      const lng = Array.isArray(rawCenter) ? Number(rawCenter[1]) : NaN;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 20.8 || lat > 21.5 || lng < 78.7 || lng > 79.5) {
+        res.status(400).json({ error: 'Location coordinates must be valid points inside Nagpur.' });
+        return;
+      }
+      const center: [number, number] = [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
+
+      let coordinates: [number, number][];
+      if (
+        Array.isArray(req.body?.coordinates) &&
+        req.body.coordinates.length >= 2 &&
+        req.body.coordinates.every(
+          (pt: unknown) =>
+            Array.isArray(pt) &&
+            pt.length === 2 &&
+            Number.isFinite(Number(pt[0])) &&
+            Number.isFinite(Number(pt[1]))
+        )
+      ) {
+        coordinates = req.body.coordinates.slice(0, 12).map((pt: [number, number]) => [
+          Number(Number(pt[0]).toFixed(6)),
+          Number(Number(pt[1]).toFixed(6)),
+        ]);
+      } else {
+        // Default ~45m horizontal street segment centered on pin
+        const dLng = 0.00038;
+        coordinates = [
+          [center[0], Number((center[1] - dLng).toFixed(6))],
+          center,
+          [center[0], Number((center[1] + dLng).toFixed(6))],
+        ];
+      }
+
+      const rawStreetView = sanitizeText(req.body?.streetViewUrl, 400);
+      let streetViewUrl: string | undefined;
+      if (rawStreetView) {
+        try {
+          const parsed = new URL(rawStreetView);
+          if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+            res.status(400).json({ error: 'Street View URL must start with https://.' });
+            return;
+          }
+          streetViewUrl = parsed.toString();
+        } catch {
+          res.status(400).json({ error: 'Street View URL is not valid.' });
+          return;
+        }
+      }
+
+      const rawStatus = sanitizeText(req.body?.captainStatus, 10).toUpperCase() as CaptainReportStatus;
+      const captainStatus: CaptainReportStatus =
+        rawStatus === 'HALF' || rawStatus === 'FULL' ? rawStatus : 'EMPTY';
+      const useTimePrior = Boolean(req.body?.useTimePrior);
+
+      const ruleTextMap: Record<
+        ParkingRule,
+        { even: string; odd: string; evenMr: string; oddMr: string }
+      > = {
+        all_days: {
+          even: feeType === 'free' ? 'Free parking on all days' : 'Open parking on all days',
+          odd: feeType === 'free' ? 'Free parking on all days' : 'Open parking on all days',
+          evenMr: feeType === 'free' ? 'सर्व दिवस मोफत पार्किंग' : 'सर्व दिवस पार्किंग सुरू',
+          oddMr: feeType === 'free' ? 'सर्व दिवस मोफत पार्किंग' : 'सर्व दिवस पार्किंग सुरू',
+        },
+        even_only: {
+          even: 'Open on EVEN dates',
+          odd: 'Closed on ODD dates (No parking zone)',
+          evenMr: 'सम तारखेला सुरू',
+          oddMr: 'विषम तारखेला बंद',
+        },
+        odd_only: {
+          even: 'Closed on EVEN dates (No parking zone)',
+          odd: 'Open on ODD dates',
+          evenMr: 'सम तारखेला बंद',
+          oddMr: 'विषम तारखेला सुरू',
+        },
+      };
+
+      const slugBase = `${area}-${name}`
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48);
+      let id = slugBase || `lane-${Date.now()}`;
+      if (store.lanes.some((l) => l.id === id)) {
+        id = `${id.slice(0, 42)}-${crypto.randomBytes(2).toString('hex')}`;
+      }
+
+      const texts = ruleTextMap[rule];
+      const newLane: SeedLane = {
+        id,
+        name,
+        localName,
+        area,
+        landmark,
+        coordinates,
+        center,
+        capacity2W,
+        capacity4W,
+        walkMinutes,
+        rule,
+        evenRuleText: texts.even,
+        oddRuleText: texts.odd,
+        evenRuleMr: texts.evenMr,
+        oddRuleMr: texts.oddMr,
+        captainStatus,
+        lastReportedAt: useTimePrior ? 0 : Date.now(),
+        feeType,
+        feeNote,
+        feeVerified,
+        photoUrls: [],
+        photoCaptions: {},
+        streetViewUrl,
+      };
+
+      const sortOrder = store.lanes.length + 1;
+      await db.insertLane(newLane, sortOrder);
+      store.lanes.push(newLane);
+
+      await db.addAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'admin',
+        action: 'CREATE_LANE',
+        targetType: 'LANE',
+        targetId: id,
+        details: `${name} (${area}) · 2W=${capacity2W}, 4W=${capacity4W}, rule=${rule}, fee=${feeType}`,
+      });
+      await appendEvent(
+        'REPORT',
+        `New lane added: ${name}`,
+        `${area} · ${capacity2W} 2W / ${capacity4W} 4W`,
+        id
+      );
+
+      const snapshot = await buildSnapshot();
+      await broadcastState();
+      res.status(201).json({
+        ok: true,
+        lane: snapshot.lanes.find((l) => l.id === id),
+        state: snapshot,
+      });
     })
   );
 

@@ -47,6 +47,25 @@ export interface SeedLane {
   streetViewUrl?: string;
 }
 
+export interface CreateLaneInput {
+  name: string;
+  localName?: string;
+  area: AreaId;
+  landmark: string;
+  center: [number, number];
+  coordinates?: [number, number][];
+  capacity2W: number;
+  capacity4W: number;
+  walkMinutes: number;
+  rule: ParkingRule;
+  feeType: FeeType;
+  feeNote?: string;
+  feeVerified: boolean;
+  captainStatus?: CaptainReportStatus;
+  useTimePrior?: boolean;
+  streetViewUrl?: string;
+}
+
 export interface ActiveCheckIn {
   id: string;
   laneId: string;

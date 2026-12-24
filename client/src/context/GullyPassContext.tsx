@@ -10,6 +10,7 @@ import type {
   CaptainRegistrationInput,
   CaptainReportStatus,
   CaptainShift,
+  CreateLaneInput,
   DriverLocalBooking,
   FeeType,
   ParityOverride,
@@ -174,6 +175,9 @@ interface GullyPassContextValue {
   fetchAdminAuditLogs: () => Promise<AuditLogEntry[]>;
   fetchParkingRecords: () => Promise<{ retentionDays: number; records: ParkingRecord[] }>;
   setParityOverride: (override: ParityOverride) => Promise<boolean>;
+  createAdminLane: (
+    input: CreateLaneInput
+  ) => Promise<{ ok: boolean; laneId?: string; error?: string }>;
   updateAdminLaneFee: (
     laneId: string,
     patch: { feeType: FeeType; feeNote?: string; feeVerified: boolean }
@@ -1305,6 +1309,34 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     [adminToken, showToast]
   );
 
+  const createAdminLane = useCallback(
+    async (input: CreateLaneInput): Promise<{ ok: boolean; laneId?: string; error?: string }> => {
+      if (!adminToken) {
+        return { ok: false, error: 'Sign in to Admin to add a new side lane.' };
+      }
+      try {
+        const res = await fetch('/api/admin/lanes', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify(input),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { ok: false, error: data?.error ?? 'Could not create lane.' };
+        }
+        if (data.state) setState(data.state);
+        showToast(`Added "${input.name}" successfully.`, 'success');
+        return { ok: true, laneId: data?.lane?.id };
+      } catch {
+        return { ok: false, error: 'Network error while creating lane.' };
+      }
+    },
+    [adminToken, showToast]
+  );
+
   const updateAdminLaneFee = useCallback(
     async (laneId: string, patch: { feeType: FeeType; feeNote?: string; feeVerified: boolean }) => {
       if (!adminToken) {
@@ -1483,6 +1515,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     fetchAdminAuditLogs,
     fetchParkingRecords,
     setParityOverride,
+    createAdminLane,
     updateAdminLaneFee,
     uploadAdminLanePhoto,
     deleteAdminLanePhoto,
