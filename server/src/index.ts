@@ -2435,6 +2435,163 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
   );
 
   app.post(
+    '/api/ai/assist',
+    asyncRoute(async (req: Request, res: Response) => {
+      if (!(await allowPublicPost(req, res, 'whatsapp'))) return;
+      const transcript = sanitizeText(req.body?.transcript, 300);
+      const locale = sanitizeText(req.body?.locale, 10) || 'en';
+      const lat = typeof req.body?.lat === 'number' && Number.isFinite(req.body.lat) ? req.body.lat : undefined;
+      const lng = typeof req.body?.lng === 'number' && Number.isFinite(req.body.lng) ? req.body.lng : undefined;
+
+      if (!transcript) {
+        res.status(400).json({ error: 'transcript is required.' });
+        return;
+      }
+
+      const snapshot = await buildSnapshot();
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+
+      if (apiKey && apiKey !== 'MY_GEMINI_API_KEY') {
+        const laneSummary = snapshot.lanes.map((l) => ({
+          id: l.id,
+          name: l.name,
+          area: l.area,
+          feeType: l.feeType === 'free' ? 'free' : 'paid',
+          isLegalToday: l.isLegalToday,
+          free2W: l.free2W,
+          free4W: l.free4W,
+          walkMinutes: l.walkMinutes,
+        }));
+
+        const prompt = [
+          'You are the ParkEase Nagpur voice parking assistant.',
+          `Today effective Odd/Even parity: ${snapshot.effectiveParity}. User locale: ${locale}.`,
+          `User said: "${transcript}"`,
+          `Available lanes JSON: ${JSON.stringify(laneSummary)}`,
+          'Respond with ONLY a valid JSON object (no markdown, no explanation) with these exact keys:',
+          '{',
+          '  "action": "SEARCH" | "RESERVE" | "DIRECTIONS" | "ANSWER",',
+          '  "area": "ALL" | "Sitabuldi" | "Dharampeth" | "Sadar",',
+          '  "vehicleType": "2W" | "4W",',
+          '  "fee": "free" | "paid" | null,',
+          '  "nearMe": boolean,',
+          '  "laneId": string | null,',
+          '  "spokenReply": string',
+          '}',
+          'Rules:',
+          '- Pick "RESERVE" if the user explicitly asks to book/reserve a slot (Paid lanes only).',
+          '- Pick "DIRECTIONS" if they ask for directions/navigation/route.',
+          '- Pick "SEARCH" for finding/showing parking.',
+          '- Keep spokenReply concise (1-2 sentences) in the user locale (en=English, hi=Hindi, mr=Marathi), mentioning the best matching open lane and spot count.',
+        ].join('\n');
+
+        const preferredModels = [
+          process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen',
+          'gemini-3.5-flash-lite',
+        ];
+
+        for (const model of preferredModels) {
+          try {
+            const aiRes = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+              },
+              body: JSON.stringify({ model, input: prompt }),
+            });
+            if (!aiRes.ok) continue;
+
+            const payload = (await aiRes.json()) as {
+              steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+            };
+            const outputStep = [...(payload.steps ?? [])].reverse().find((s) => s.type === 'model_output');
+            const rawText = outputStep?.content?.find((c) => typeof c.text === 'string')?.text?.trim();
+            if (!rawText) continue;
+
+            const jsonText = rawText
+              .replace(/^```json\s*/i, '')
+              .replace(/^```\s*/i, '')
+              .replace(/\s*```$/i, '')
+              .trim();
+            const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+
+            const validActions = new Set(['SEARCH', 'RESERVE', 'DIRECTIONS', 'ANSWER']);
+            const validAreas = new Set(['ALL', 'Sitabuldi', 'Dharampeth', 'Sadar']);
+            const action = validActions.has(String(parsed.action)) ? String(parsed.action) : 'SEARCH';
+            const area = validAreas.has(String(parsed.area)) ? String(parsed.area) : 'ALL';
+            const vehicleType: VehicleType = parsed.vehicleType === '4W' ? '4W' : '2W';
+            const fee = parsed.fee === 'free' ? 'free' : parsed.fee === 'paid' ? 'paid' : null;
+            const nearMe = Boolean(parsed.nearMe);
+            const laneObj =
+              typeof parsed.laneId === 'string'
+                ? snapshot.lanes.find((l) => l.id === parsed.laneId) ?? null
+                : null;
+            const spokenReply = sanitizeText(parsed.spokenReply, 280);
+
+            res.json({
+              ok: true,
+              mode: 'gemini',
+              model,
+              action,
+              area,
+              vehicleType,
+              fee,
+              nearMe,
+              laneId: laneObj?.id ?? null,
+              spokenReply: spokenReply || undefined,
+            });
+            return;
+          } catch {
+            // Try fallback model
+          }
+        }
+      }
+
+      // Deterministic fallback if GEMINI_API_KEY is unset or models are unavailable
+      const lower = transcript.toLowerCase();
+      const area: AreaId | 'ALL' =
+        lower.includes('sitabuldi') || lower.includes('सीताबर्डी')
+          ? 'Sitabuldi'
+          : lower.includes('dharampeth') || lower.includes('धरमपेठ')
+            ? 'Dharampeth'
+            : lower.includes('sadar') || lower.includes('सदर')
+              ? 'Sadar'
+              : 'ALL';
+      const vehicleType: VehicleType =
+        lower.includes('4w') || lower.includes('car') || lower.includes('कार') || lower.includes('गाडी')
+          ? '4W'
+          : '2W';
+      const fee =
+        lower.includes('free') || lower.includes('मोफत') || lower.includes('फ्री')
+          ? 'free'
+          : lower.includes('paid') || lower.includes('पेड')
+            ? 'paid'
+            : null;
+      const nearMe = lower.includes('near') || lower.includes('जवळ') || lower.includes('पास');
+      const pool = fee
+        ? snapshot.lanes.filter((l) => (fee === 'free' ? l.feeType === 'free' : l.feeType !== 'free'))
+        : snapshot.lanes;
+      const best = recommendBestLane(pool, vehicleType, area, lat, lng);
+      const freeSpots = best ? (vehicleType === '2W' ? best.free2W : best.free4W) : 0;
+
+      res.json({
+        ok: true,
+        mode: 'fallback',
+        action: lower.includes('book') || lower.includes('reserve') ? 'RESERVE' : 'SEARCH',
+        area,
+        vehicleType,
+        fee,
+        nearMe,
+        laneId: best?.id ?? null,
+        spokenReply: best
+          ? `${best.name} in ${best.area} has ${freeSpots} ${vehicleType} spots free.`
+          : `No open ${vehicleType} parking lanes found right now.`,
+      });
+    })
+  );
+
+  app.post(
     '/api/whatsapp',
     asyncRoute(async (req: Request, res: Response) => {
       if (!(await allowPublicPost(req, res, 'whatsapp'))) return;

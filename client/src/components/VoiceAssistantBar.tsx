@@ -35,17 +35,24 @@ const LOCALE_TO_BCP47 = {
   mr: 'mr-IN',
 } as const;
 
+export interface VoiceApplyOptions {
+  area: AreaId | 'ALL';
+  vehicleType: VehicleType;
+  fee: VoiceIntent['fee'];
+  nearMe: boolean;
+  action?: 'SEARCH' | 'RESERVE' | 'DIRECTIONS' | 'ANSWER';
+  laneId?: string | null;
+  spokenReply?: string | null;
+}
+
 export function VoiceAssistantBar({
   onApplySearch,
   lastSpokenAnswer,
+  userCoords,
 }: {
-  onApplySearch: (opts: {
-    area: AreaId | 'ALL';
-    vehicleType: VehicleType;
-    fee: VoiceIntent['fee'];
-    nearMe: boolean;
-  }) => void;
+  onApplySearch: (opts: VoiceApplyOptions) => void;
   lastSpokenAnswer: string | null;
+  userCoords?: { lat: number; lng: number } | null;
 }) {
   const { t, locale } = useI18n();
   const recognitionCtor = getSpeechRecognitionCtor();
@@ -53,7 +60,10 @@ export function VoiceAssistantBar({
 
   const [open, setOpen] = useState(false);
   const [listening, setListening] = useState(false);
+  const [aiThinking, setAiThinking] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState<string | null>(null);
   const [heardText, setHeardText] = useState<string | null>(null);
+  const [aiReply, setAiReply] = useState<string | null>(null);
   const [pendingIntent, setPendingIntent] = useState<VoiceIntent | null>(null);
   const [followUp, setFollowUp] = useState<'VEHICLE' | 'AREA_OR_NEAR' | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -97,10 +107,58 @@ export function VoiceAssistantBar({
     };
   }, []);
 
+  const runAiAssist = useCallback(
+    async (transcript: string) => {
+      setAiThinking(true);
+      setAiReply(null);
+      try {
+        const res = await fetch('/api/ai/assist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            transcript,
+            locale,
+            lat: userCoords?.lat,
+            lng: userCoords?.lng,
+          }),
+        });
+        const data = await res.json();
+        setAiThinking(false);
+        if (res.ok && data?.ok) {
+          if (data.spokenReply) {
+            setAiReply(data.spokenReply);
+            speak(data.spokenReply);
+          }
+          setOpen(false);
+          onApplySearch({
+            area: data.area ?? 'ALL',
+            vehicleType: data.vehicleType ?? '2W',
+            fee: data.fee ?? undefined,
+            nearMe: Boolean(data.nearMe),
+            action: data.action ?? 'SEARCH',
+            laneId: data.laneId ?? null,
+            spokenReply: data.spokenReply ?? null,
+          });
+          setHeardText(null);
+          setLiveTranscript(null);
+          setPendingIntent(null);
+          return;
+        }
+      } catch {
+        setAiThinking(false);
+      }
+      // Fallback to local intent parser if network/API fails
+      setPendingIntent(parseVoiceIntent(transcript));
+    },
+    [locale, onApplySearch, speak, userCoords]
+  );
+
   const startListening = () => {
     if (!recognitionCtor || listening) return;
     setVoiceError(null);
+    setLiveTranscript(null);
     setHeardText(null);
+    setAiReply(null);
     setPendingIntent(null);
     setFollowUp(null);
     try {
@@ -112,7 +170,7 @@ export function VoiceAssistantBar({
 
     const rec = new recognitionCtor();
     rec.lang = LOCALE_TO_BCP47[locale];
-    rec.interimResults = false;
+    rec.interimResults = true;
     rec.maxAlternatives = 1;
     recRef.current = rec;
 
@@ -126,16 +184,32 @@ export function VoiceAssistantBar({
     }, 8000);
 
     rec.onresult = (event) => {
-      gotResult = true;
-      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-      const transcript = event.results?.[0]?.[0]?.transcript?.trim() ?? '';
-      setListening(false);
-      if (!transcript) {
-        setVoiceError(t('voice.errNoSpeech'));
-        return;
+      const results = event.results as unknown as ArrayLike<{
+        isFinal?: boolean;
+        0?: { transcript?: string };
+      }>;
+      let combined = '';
+      let isFinal = false;
+      for (let i = 0; i < results.length; i += 1) {
+        const item = results[i];
+        combined += item?.[0]?.transcript ?? '';
+        if (item?.isFinal) isFinal = true;
       }
-      setHeardText(transcript);
-      setPendingIntent(parseVoiceIntent(transcript));
+      const clean = combined.trim();
+      if (clean) {
+        gotResult = true;
+        setLiveTranscript(clean);
+      }
+      if (isFinal) {
+        if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+        setListening(false);
+        if (!clean) {
+          setVoiceError(t('voice.errNoSpeech'));
+          return;
+        }
+        setHeardText(clean);
+        void runAiAssist(clean);
+      }
     };
 
     rec.onerror = (event) => {
@@ -286,6 +360,24 @@ export function VoiceAssistantBar({
 
               {showPrivacyNotice && (
                 <p className="text-label-sm text-[var(--pe-ink-muted)]">{t('voice.privacy')}</p>
+              )}
+
+              {liveTranscript && listening && (
+                <div className="glass-inset rounded-2xl p-3">
+                  <p className="text-sm font-semibold text-[var(--pe-ink)]">“{liveTranscript}”</p>
+                </div>
+              )}
+
+              {aiThinking && (
+                <p className="text-label-sm font-semibold text-[#10b981]">
+                  Understanding with ParkEase AI...
+                </p>
+              )}
+
+              {aiReply && (
+                <div className="glass-inset rounded-2xl p-3">
+                  <p className="text-sm font-semibold text-[var(--pe-ink)]">{aiReply}</p>
+                </div>
               )}
 
               {voiceError && (

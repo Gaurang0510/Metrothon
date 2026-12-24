@@ -20,13 +20,6 @@ function readInitialTheme(): ThemeMode {
   } catch {
     // Ignore storage errors
   }
-  try {
-    if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
-    }
-  } catch {
-    // Ignore matchMedia errors
-  }
   return 'light';
 }
 
