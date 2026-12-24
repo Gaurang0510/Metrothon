@@ -33,10 +33,10 @@ interface NagpurMapProps {
 }
 
 const LANE_COLORS: Record<ComputedLaneStatus, string> = {
-  GREEN: '#10B981',
-  YELLOW: '#F59E0B',
-  RED: '#DC2626',
-  DISABLED: '#64748B',
+  GREEN: '#047857',
+  YELLOW: '#B45309',
+  RED: '#B91C1C',
+  DISABLED: '#475569',
 };
 
 function createFreeSpaceIcon(
@@ -248,8 +248,8 @@ export function NagpurMap({
       const isSelected = lane.id === selectedLaneId;
       if (lane.status === 'GREEN' || lane.status === 'YELLOW') {
         const count = vehicleType ? (vehicleType === '2W' ? lane.free2W : lane.free4W) : lane.totalFree;
-        const feeTag = lane.feeType === 'free' ? ' · FREE' : '';
-        const label = vehicleType ? `${vehicleType}: ${count}${feeTag}` : `${count} OPEN${feeTag}`;
+        const suffix = lane.feeType === 'free' ? 'FREE' : 'OPEN';
+        const label = vehicleType ? `${vehicleType}: ${count} ${suffix}` : `${count} ${suffix}`;
         map.set(lane.id, createFreeSpaceIcon(label, LANE_COLORS[lane.status], true, isSelected));
       } else if (lane.status === 'RED') {
         map.set(lane.id, createFreeSpaceIcon('FULL', LANE_COLORS.RED, false, isSelected));
@@ -308,6 +308,8 @@ export function NagpurMap({
       <MapContainer
         center={AREA_CENTERS.Sitabuldi.center}
         zoom={AREA_CENTERS.Sitabuldi.zoom}
+        minZoom={13}
+        maxZoom={18}
         scrollWheelZoom={true}
         zoomControl={true}
         className="w-full h-full"
@@ -376,7 +378,9 @@ export function NagpurMap({
                 <Marker
                   position={lane.center}
                   icon={icon}
-                  zIndexOffset={isSelected ? 500 : 0}
+                  zIndexOffset={
+                    isSelected ? 1000 : lane.status === 'GREEN' || lane.status === 'YELLOW' ? 500 : 100
+                  }
                   eventHandlers={{
                     click: () => onSelectLane?.(lane.id),
                   }}
