@@ -441,6 +441,15 @@ export const en = {
   'photos.remove': 'Remove',
   'photos.empty': 'No lane photos added yet.',
   'photos.streetView': 'See on Street View',
+
+  // Step 7: Driver flow & offline resilience
+  'driver.imLeaving': "I'm leaving",
+  'driver.leaveReminder': "You've been parked for {min} min. Tap \"I'm leaving\" when you go so others can use this spot.",
+  'driver.offlineBanner': "Couldn't refresh, showing last known data",
+  'driver.shareWhatsAppMsg': 'Parking at {lane} ({area}) · {fee}. Live spots: {url}',
+  'driver.highContrast': 'High contrast / No blur',
+  'admin.printQr': 'Printable Lane QR Signboards',
+  'admin.print': 'Print QR',
 } as const;
 
 export type TranslationKey = keyof typeof en;

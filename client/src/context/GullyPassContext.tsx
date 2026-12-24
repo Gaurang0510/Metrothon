@@ -28,6 +28,26 @@ import { getDeviceId } from '../lib/deviceId';
 // checkout credential automatically, scoped to /api/checkout.
 const MY_CHECKIN_KEY = 'gullypass_my_checkin_id_v2';
 const MY_BOOKINGS_KEY = 'gullypass_driver_bookings_v1';
+const LAST_STATE_KEY = 'gullypass_last_state_v1';
+
+function readLastState(): ServerStateSnapshot | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_STATE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ServerStateSnapshot;
+    return parsed && Array.isArray(parsed.lanes) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastState(snapshot: ServerStateSnapshot): void {
+  try {
+    window.localStorage.setItem(LAST_STATE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export interface SendOtpResult {
   ok: boolean;
@@ -207,9 +227,9 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     return data.error;
   }, [t]);
 
-  const [state, setState] = useState<ServerStateSnapshot | null>(null);
+  const [state, setState] = useState<ServerStateSnapshot | null>(() => readLastState());
   const [connected, setConnected] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => readLastState() === null);
   const [error, setError] = useState<string | null>(null);
   const [myCheckInId, setMyCheckInId] = useState<string | null>(() => readStoredCheckInId());
   const [myBookings, setMyBookings] = useState<DriverLocalBooking[]>(() => readStoredBookings());
@@ -307,6 +327,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         const data = (await res.json()) as ServerStateSnapshot;
         if (!isCancelled) {
           setState(data);
+          writeLastState(data);
           if (markConnectedOnSuccess) setConnected(true);
           setLoading(false);
           setError(null);
@@ -325,7 +346,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
       if (pollTimer !== null || isCancelled) return;
       pollTimer = window.setInterval(() => {
         void fetchStateSnapshot(true);
-      }, 5000);
+      }, 30000);
     }
 
     function connectStream() {
@@ -337,6 +358,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           if (!isCancelled) {
             sseFailures = 0;
             setState(parsed);
+            writeLastState(parsed);
             setConnected(true);
             setLoading(false);
             setError(null);
@@ -366,10 +388,15 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
 
     fetchStateSnapshot();
     connectStream();
+    const retryTimer = window.setInterval(() => {
+      if (!navigator.onLine) return;
+      void fetchStateSnapshot(true);
+    }, 30000);
 
     return () => {
       isCancelled = true;
       eventSource?.close();
+      window.clearInterval(retryTimer);
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (pollTimer) window.clearInterval(pollTimer);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);

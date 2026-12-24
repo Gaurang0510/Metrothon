@@ -35,6 +35,7 @@ import { useI18n } from '../i18n';
 import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { NagpurMap } from '../components/NagpurMap';
 import { AdminLanePhotoPanel } from '../components/AdminLanePhotoPanel';
+import { AdminPrintableQrs } from '../components/AdminPrintableQrs';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -877,6 +878,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                 </tbody>
               </table>
               <AdminLanePhotoPanel lanes={state.lanes} />
+              <AdminPrintableQrs lanes={state.lanes} />
               </>
             )}
 

@@ -420,4 +420,12 @@ export const hi: Record<TranslationKey, string> = {
   'photos.remove': 'हटाएं',
   'photos.empty': 'अभी कोई लेन फ़ोटो नहीं जोड़ी गई है।',
   'photos.streetView': 'Street View पर देखें',
+
+  'driver.imLeaving': 'मैं जा रहा हूँ',
+  'driver.leaveReminder': 'आप {min} मिनट से पार्क हैं। निकलते समय "मैं जा रहा हूँ" दबाएं ताकि दूसरों को जगह मिल सके।',
+  'driver.offlineBanner': 'ताज़ा नहीं हो सका, पिछला डेटा दिखाया जा रहा है',
+  'driver.shareWhatsAppMsg': '{lane} ({area}) पर पार्किंग · {fee}। लाइव जगह देखें: {url}',
+  'driver.highContrast': 'हाई कंट्रास्ट / बिना ब्लर',
+  'admin.printQr': 'प्रिंट करने योग्य लेन QR साइनबोर्ड',
+  'admin.print': 'QR प्रिंट करें',
 };

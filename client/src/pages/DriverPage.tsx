@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike,
   CalendarPlus,
@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Search,
   Settings2,
+  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -125,7 +126,7 @@ function readSetupDone(): boolean {
 }
 
 export function DriverPage({ compact = false }: { compact?: boolean }) {
-  const { state, myCheckIn, checkIn, checkOut } = useGullyPass();
+  const { state, error, myCheckIn, checkIn, checkOut } = useGullyPass();
   const { maybeAutoOpen, openTour } = useOnboarding();
   const {
     userCoords,
@@ -146,6 +147,37 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [pickerStep, setPickerStep] = useState<'LANG' | 'VEHICLE'>('LANG');
   const [showMore, setShowMore] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  const [highContrast, setHighContrast] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('gullypass_reduced_effects_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const deepLinkedRef = useRef(false);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduced-effects', highContrast);
+    try {
+      window.localStorage.setItem('gullypass_reduced_effects_v1', highContrast ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [highContrast]);
+
+  useEffect(() => {
+    if (!state || deepLinkedRef.current) return;
+    const laneParam = new URLSearchParams(window.location.search).get('lane');
+    if (laneParam) {
+      const target = state.lanes.find((l) => l.id === laneParam);
+      if (target) {
+        deepLinkedRef.current = true;
+        setSelectedLaneId(target.id);
+        setFocusLaneId(target.id);
+        setDetailLane(target);
+      }
+    }
+  }, [state]);
 
   const setVehicleType = (next: VehicleType) => {
     setVehicleTypeState(next);
@@ -393,6 +425,19 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   }
 
   const remainingMs = myCheckIn ? Math.max(0, myCheckIn.expiresAt - nowMs) : 0;
+  const elapsedMin = myCheckIn ? Math.floor((nowMs - myCheckIn.createdAt) / 60000) : 0;
+  const buildWhatsAppShareUrl = (lane: ComputedLane) => {
+    const deepUrl = `${window.location.origin}/?lane=${encodeURIComponent(lane.id)}`;
+    const feeLabel =
+      lane.feeType === 'free' ? t('fee.free') : lane.feeType === 'paid' ? t('fee.paid') : t('fee.reservable');
+    const text = t('driver.shareWhatsAppMsg', {
+      lane: getLaneName(lane, locale),
+      area: getAreaLabel(lane.area, locale),
+      fee: feeLabel,
+      url: deepUrl,
+    });
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  };
   const openLaneCount = state.lanes.filter(
     (l) => l.isLegalToday && (vehicleType === '2W' ? l.free2W : l.free4W) > 0
   ).length;
@@ -412,6 +457,34 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           : 'max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-5'
       }
     >
+      {/* Offline / Stale Data Banner */}
+      {error && (
+        <div
+          role="status"
+          className="rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-900 dark:text-amber-100 px-4 py-2.5 text-label-sm font-semibold flex items-center gap-2"
+        >
+          <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{t('driver.offlineBanner')}</span>
+        </div>
+      )}
+
+      {/* 50-minute Active Check-In Reminder Banner */}
+      {myCheckIn && elapsedMin >= 50 && (
+        <div
+          role="status"
+          className="rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-900 dark:text-emerald-100 px-4 py-3 text-label-sm flex flex-wrap items-center justify-between gap-2"
+        >
+          <span className="font-medium">{t('driver.leaveReminder', { min: elapsedMin })}</span>
+          <button
+            type="button"
+            onClick={() => checkOut(myCheckIn.id)}
+            className="min-h-[44px] px-4 py-2 rounded-full bg-[#10b981] text-[#062118] font-bold text-label-sm"
+          >
+            {t('driver.imLeaving')}
+          </button>
+        </div>
+      )}
+
       {/* Mobile Ultra-Compact Live Status Strip (keeps Map & Best Match above the fold!) */}
       {!compact && (
         <div className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
@@ -637,6 +710,18 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 className="min-h-[44px] inline-flex items-center gap-1 text-label-sm font-semibold text-[#10b981] underline px-2"
               >
                 {t('howItWorks.btn')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={highContrast}
+                onClick={() => setHighContrast((v) => !v)}
+                className={`min-h-[44px] px-3 py-1.5 rounded-full text-label-sm font-semibold border ${
+                  highContrast
+                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] border-[var(--pe-cta-bg)]'
+                    : 'glass-pill text-[var(--pe-ink)]'
+                }`}
+              >
+                {t('driver.highContrast')}
               </button>
             </div>
             <button
@@ -1488,11 +1573,32 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       type="button"
                       disabled={!canCheckIn || checkingInId === lane.id}
                       onClick={() => handleMapCheckIn(lane, vehicleType)}
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
                       <span>{checkingInId === lane.id ? '...' : t('driver.parkedHere')}</span>
                     </button>
+
+                    {myCheckIn && myCheckIn.laneId === lane.id && (
+                      <button
+                        type="button"
+                        onClick={() => checkOut(myCheckIn.id)}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-label-sm font-semibold text-amber-900 dark:text-amber-100"
+                      >
+                        <span>{t('driver.imLeaving')}</span>
+                      </button>
+                    )}
+
+                    <a
+                      href={buildWhatsAppShareUrl(lane)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${t('driver.shareWhatsApp')} ${lane.name}`}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
+                      <span>WhatsApp</span>
+                    </a>
 
                     <button
                       type="button"
@@ -1612,10 +1718,19 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 href={detailLane.googleMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
               >
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
                 <span>{t('common.directions')}</span>
+              </a>
+              <a
+                href={buildWhatsAppShareUrl(detailLane)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
+              >
+                <Share2 className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                <span>{t('driver.shareWhatsApp')}</span>
               </a>
             </div>
           ) : undefined
