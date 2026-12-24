@@ -114,7 +114,7 @@ export const hi: Record<TranslationKey, string> = {
   'captain.empty': 'खाली',
   'captain.emptySub': '6+ जगह खाली',
   'captain.half': 'आधा भरा',
-  'captain.halfSub': '2–5 जगह बाकी',
+  'captain.halfSub': '1–5 जगह खाली',
   'captain.full': 'पूरा भरा',
   'captain.fullSub': 'जगह उपलब्ध नहीं',
   'captain.qrScanner': 'ड्राइवर QR स्कैन करें',

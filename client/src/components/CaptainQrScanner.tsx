@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { Camera, CheckCircle2, ImageUp, ShieldAlert, XCircle } from 'lucide-react';
+import { Camera, CheckCircle2, ImageUp, QrCode, ShieldAlert, XCircle } from 'lucide-react';
 import type { BookingSummary } from '../../../shared/types';
 import { useGullyPass } from '../context/GullyPassContext';
 import { useI18n } from '../i18n';
 import { BookingStatusBadge } from './BookingStatusBadge';
+import '../pages/CaptainPage.css';
 
 function formatSlot(ts: number): string {
   try {
@@ -165,11 +166,16 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
   };
 
   return (
-    <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-title-md text-light-on-surface">{t('captain.qrScanner')}</h2>
-          <p className="text-label-sm text-light-on-surface-variant">{t('captain.laneRestricted')}</p>
+    <section className="captain-panel-card">
+      <div className="captain-panel-header">
+        <div className="captain-records-title-group">
+          <div className="captain-records-icon-box">
+            <QrCode className="w-[18px] h-[18px]" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-title-md text-light-on-surface">{t('captain.qrScanner')}</h2>
+            <p className="text-label-sm text-light-on-surface-variant">{t('captain.laneRestricted')}</p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -177,7 +183,7 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
             <button
               type="button"
               onClick={startCamera}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-sm bg-light-secondary text-light-on-secondary text-label-sm hover:opacity-95"
+              className="captain-btn-accent"
             >
               <Camera className="w-4 h-4" aria-hidden="true" />
               <span>{t('captain.startCamera')}</span>
@@ -186,7 +192,7 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
             <button
               type="button"
               onClick={stopCamera}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-sm bg-status-full text-on-status-full text-label-sm"
+              className="captain-btn-danger"
             >
               <span>{t('captain.stopCamera')}</span>
             </button>
@@ -195,7 +201,7 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-label-sm text-light-on-surface hover:bg-light-surface-container"
+            className="captain-btn-secondary"
           >
             <ImageUp className="w-4 h-4" aria-hidden="true" />
             <span>{t('captain.uploadQr')}</span>
@@ -213,13 +219,13 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
       {/* Camera viewport container */}
       <div
         id={readerId}
-        className={`w-full max-w-sm mx-auto overflow-hidden rounded-md border border-light-outline-variant ${
+        className={`w-full max-w-sm mx-auto overflow-hidden rounded-xl border border-light-outline-variant ${
           cameraActive ? 'min-h-[240px]' : 'h-0 border-0'
         }`}
       />
 
       {cameraError && (
-        <div className="bg-status-filling-container text-on-status-filling-container rounded-sm px-3 py-2 text-label-sm">
+        <div className="bg-status-filling-container text-on-status-filling-container border border-[var(--pe-warn-border)] rounded-xl px-3.5 py-2.5 text-label-sm">
           {cameraError}
         </div>
       )}
@@ -230,7 +236,7 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
           e.preventDefault();
           if (manualToken.trim()) runVerification(manualToken);
         }}
-        className="flex flex-wrap gap-2"
+        className="flex flex-wrap items-center gap-2.5"
       >
         <input
           type="text"
@@ -238,12 +244,12 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
           onChange={(e) => setManualToken(e.target.value)}
           placeholder="Paste QR token (PK-...)"
           aria-label="QR verification token"
-          className="flex-1 min-w-[200px] bg-light-surface-container-low border border-light-outline-variant rounded-sm px-3 py-2 font-mono text-body-md text-light-on-surface"
+          className="flex-1 min-w-[200px] glass-input rounded-xl px-3.5 py-2.5 font-mono text-body-md"
         />
         <button
           type="submit"
           disabled={verifying || !manualToken.trim()}
-          className="px-4 py-2 rounded-sm bg-light-on-surface text-white text-label-sm hover:opacity-90 disabled:opacity-50"
+          className="captain-btn-primary py-2.5 px-5"
         >
           {verifying ? '...' : t('captain.manualVerify')}
         </button>
@@ -269,10 +275,10 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
 
       {/* Verified Booking Card */}
       {verifiedBooking && (
-        <div className="border border-light-outline-variant rounded-md p-4 bg-light-surface-container-low/40 flex flex-col gap-3">
+        <div className="captain-qr-verified-card">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="font-mono text-title-md text-light-on-surface font-semibold">
+            <div className="flex flex-col gap-0.5">
+              <span className="captain-booking-id w-fit">
                 {verifiedBooking.id}
               </span>
               <p className="text-label-sm text-light-on-surface-variant">
@@ -282,46 +288,56 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
             <BookingStatusBadge status={verifiedBooking.status} />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-label-sm border-t border-light-outline-variant/60 pt-2.5">
-            <div>
-              <span className="text-light-on-surface-variant">Vehicle</span>
-              <p className="font-mono font-semibold text-light-on-surface">
-                {verifiedBooking.vehicleReg} ({verifiedBooking.vehicleType})
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-label-sm">
+            <div className="captain-qr-meta-tile">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant">
+                Vehicle
+              </span>
+              <p className="font-mono font-semibold text-light-on-surface flex items-center gap-1.5">
+                <span>{verifiedBooking.vehicleReg}</span>
+                <span className="captain-vehicle-pill">{verifiedBooking.vehicleType}</span>
               </p>
             </div>
-            <div>
-              <span className="text-light-on-surface-variant">Assigned Lane</span>
-              <p className="text-light-on-surface">{verifiedBooking.laneName}</p>
+            <div className="captain-qr-meta-tile">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant">
+                Assigned Lane
+              </span>
+              <p className="font-semibold text-light-on-surface">{verifiedBooking.laneName}</p>
             </div>
-            <div>
-              <span className="text-light-on-surface-variant">{t('booking.demoPayment')}</span>
-              <p className="text-light-on-surface font-semibold">
-                {verifiedBooking.paymentStatus} · ₹{verifiedBooking.amountInr}
+            <div className="captain-qr-meta-tile">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant">
+                {t('booking.demoPayment')}
+              </span>
+              <p className="text-light-on-surface font-semibold flex items-center gap-1.5">
+                <span>{verifiedBooking.paymentStatus}</span>
+                <span className="captain-booking-amount">₹{verifiedBooking.amountInr}</span>
               </p>
             </div>
-            <div className="col-span-2 sm:col-span-3">
-              <span className="text-light-on-surface-variant">Reserved Window</span>
-              <p className="text-light-on-surface tabular-nums">
+            <div className="captain-qr-meta-tile sm:col-span-3">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant">
+                Reserved Window
+              </span>
+              <p className="text-light-on-surface font-medium tabular-nums">
                 {formatSlot(verifiedBooking.startTime)} → {formatSlot(verifiedBooking.endTime)}
               </p>
             </div>
           </div>
 
           {canApprove && (
-            <div className="flex flex-col gap-2.5 pt-2 border-t border-light-outline-variant/60">
+            <div className="flex flex-col gap-2.5 pt-2 border-t border-[var(--pe-border)]">
               <input
                 type="text"
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
                 placeholder={t('captain.rejectReason')}
-                className="bg-light-surface-container-lowest border border-light-outline-variant rounded-sm px-3 py-2 text-body-md text-light-on-surface"
+                className="glass-input rounded-xl px-3.5 py-2.5 text-body-md"
               />
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   disabled={actionBusy}
                   onClick={handleApprove}
-                  className="py-2.5 rounded-sm bg-status-free text-on-status-free text-label-md hover:bg-light-primary disabled:opacity-50"
+                  className="captain-btn-accent py-2.5"
                 >
                   {t('captain.approveParking')}
                 </button>
@@ -329,7 +345,7 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
                   type="button"
                   disabled={actionBusy}
                   onClick={handleReject}
-                  className="py-2.5 rounded-sm bg-status-full text-on-status-full text-label-md hover:opacity-95 disabled:opacity-50"
+                  className="captain-btn-danger py-2.5"
                 >
                   {t('captain.rejectParking')}
                 </button>

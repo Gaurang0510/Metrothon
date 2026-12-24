@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Award,
   Ban,
   CalendarClock,
   CheckCircle2,
+  ClipboardList,
   Clock,
   IdCard,
   Lock,
@@ -25,12 +25,12 @@ import { useOnboarding } from '../context/OnboardingContext';
 import { useI18n } from '../i18n';
 import { formatReportAge } from '../lib/formatAge';
 import { getAreaLabel, getLaneName } from '../i18n/locations';
-import { ClaimRewardModal } from '../components/ClaimRewardModal';
 import { CaptainQrScanner } from '../components/CaptainQrScanner';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { CaptainLoginPage } from './CaptainLoginPage';
+import './CaptainPage.css';
 
 const BUTTON_META: Record<
   CaptainReportStatus,
@@ -69,20 +69,34 @@ const BUTTON_META: Record<
   },
 };
 
-function toDevanagariDigits(value: number | string): string {
-  const map: Record<string, string> = {
-    '0': '०',
-    '1': '१',
-    '2': '२',
-    '3': '३',
-    '4': '४',
-    '5': '५',
-    '6': '६',
-    '7': '७',
-    '8': '८',
-    '9': '९',
-  };
-  return String(value).replace(/[0-9]/g, (d) => map[d] ?? d);
+function getAutoLaneStatus(openSpots: number): CaptainReportStatus {
+  if (openSpots >= 6) return 'EMPTY';
+  if (openSpots >= 1) return 'HALF';
+  return 'FULL';
+}
+
+function getRecordTypeMeta(recordType: ParkingRecord['recordType']): {
+  label: string;
+  badgeClass: string;
+} {
+  switch (recordType) {
+    case 'REPORT':
+      return { label: 'Status Report', badgeClass: 'captain-type-report' };
+    case 'CHECKIN':
+      return { label: 'Check-In', badgeClass: 'captain-type-checkin' };
+    case 'CHECKOUT':
+      return { label: 'Check-Out', badgeClass: 'captain-type-checkout' };
+    case 'AUTO_EXPIRE':
+      return { label: 'Auto-Expired', badgeClass: 'captain-type-expire' };
+    default:
+      return { label: recordType, badgeClass: 'captain-type-checkout' };
+  }
+}
+
+function getStatusPillClass(status: CaptainReportStatus): string {
+  if (status === 'EMPTY') return 'captain-status-pill captain-status-empty';
+  if (status === 'HALF') return 'captain-status-pill captain-status-half';
+  return 'captain-status-pill captain-status-full';
 }
 
 function formatRecordDate(ts: number): string {
@@ -111,21 +125,22 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
     startCaptainParking,
     completeBooking,
     reportStatus,
-    claimReward,
     fetchParkingRecords,
   } = useGullyPass();
   const { t, locale } = useI18n();
   const { maybeAutoOpen, openTour } = useOnboarding();
 
-  const [activeTab, setActiveTab] = useState<'STATUS' | 'QR' | 'BOOKINGS'>('STATUS');
+  const [activeTab, setActiveTab] = useState<'QR' | 'STATUS' | 'BOOKINGS'>('QR');
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [justSent, setJustSent] = useState(false);
-  const [claimOpen, setClaimOpen] = useState(false);
   const [records, setRecords] = useState<ParkingRecord[]>([]);
   const [retentionDays, setRetentionDays] = useState(7);
   const [laneBookings, setLaneBookings] = useState<BookingSummary[]>([]);
   const [bookingsBusy, setBookingsBusy] = useState(false);
+
+  const lastAutoSyncKeyRef = useRef<string | null>(null);
+  const autoSyncInFlightRef = useRef(false);
 
   const loadLaneBookings = useCallback(async () => {
     if (!captain || compact) return;
@@ -164,8 +179,29 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
     return state.lanes.find((l) => l.id === captain.assignedLaneId) ?? state.lanes[0];
   }, [state, captain]);
 
+  const openSpots = useMemo(() => {
+    if (!assignedLane || !assignedLane.isLegalToday) return 0;
+    return Math.max(0, assignedLane.totalCapacity - assignedLane.totalActive);
+  }, [assignedLane]);
+
+  const autoStatus = useMemo(() => getAutoLaneStatus(openSpots), [openSpots]);
+
+  useEffect(() => {
+    if (compact || !captain || !assignedLane || autoSyncInFlightRef.current) return;
+    const syncKey = `${assignedLane.id}:${openSpots}`;
+    if (lastAutoSyncKeyRef.current === syncKey) return;
+    lastAutoSyncKeyRef.current = syncKey;
+    if (assignedLane.captainStatus === autoStatus) return;
+
+    autoSyncInFlightRef.current = true;
+    void reportStatus(assignedLane.id, autoStatus).finally(() => {
+      autoSyncInFlightRef.current = false;
+    });
+  }, [compact, captain, assignedLane, openSpots, autoStatus, reportStatus]);
+
   const handleReport = async (status: CaptainReportStatus) => {
     if (!assignedLane || !captain) return;
+    lastAutoSyncKeyRef.current = `${assignedLane.id}:${openSpots}`;
     const trimmed = noteDraft.trim();
     const ok = await reportStatus(assignedLane.id, status, trimmed || undefined);
     if (ok) {
@@ -180,7 +216,6 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
   useEffect(() => {
     if (compact || !captain || activeTab !== 'STATUS') return;
     function handleKey(e: KeyboardEvent) {
-      if (claimOpen) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
       if (e.key === '1') handleReport('EMPTY');
@@ -234,11 +269,6 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
   }
 
   const currentMeta = BUTTON_META[assignedLane.captainStatus];
-  const isUnlocked = state.weeklyUpdateCount >= state.weeklyTarget;
-  const progressPct = Math.min(100, Math.round((state.weeklyUpdateCount / state.weeklyTarget) * 100));
-  const latestClaim = state.claims.length > 0 ? state.claims[0] : null;
-  const countDev = toDevanagariDigits(state.weeklyUpdateCount);
-  const amtDev = toDevanagariDigits(state.rewardAmount);
   const laneDisplayName = getLaneName(assignedLane, locale);
 
   const availabilityOptions: { id: CaptainAvailability; label: string; dot: string }[] = [
@@ -258,7 +288,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
       {/* Captain Identity, Availability & Sign Out */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-md bg-light-secondary text-light-on-secondary flex items-center justify-center shrink-0">
+          <div className="captain-identity-avatar">
             <IdCard className="w-[22px] h-[22px]" aria-hidden="true" />
           </div>
           <div className="min-w-0">
@@ -271,7 +301,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
 
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex items-center p-0.5 rounded-sm bg-light-surface-container-low border border-light-outline-variant"
+            className="captain-availability-track"
             role="group"
             aria-label="Captain availability"
           >
@@ -282,11 +312,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
                   key={opt.id}
                   type="button"
                   onClick={() => setCaptainAvailability(opt.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-label-sm whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-light-surface-container-lowest text-light-on-surface shadow-xs'
-                      : 'text-light-on-surface-variant hover:text-light-on-surface'
-                  }`}
+                  className={`captain-availability-btn ${active ? 'is-active' : ''}`}
                 >
                   <span className={`w-2 h-2 rounded-full ${opt.dot}`} aria-hidden="true" />
                   <span>{opt.label}</span>
@@ -299,7 +325,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
             <button
               type="button"
               onClick={() => openTour('captain')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#e5eae7] text-label-sm font-semibold text-[#172b2a] hover:bg-[#f2f6f3] transition-colors whitespace-nowrap"
+              className="captain-btn-secondary py-1.5 px-3"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#087f5b]" aria-hidden="true" />
               <span>Guide</span>
@@ -309,7 +335,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
           <button
             type="button"
             onClick={logoutCaptain}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#e5eae7] text-label-sm text-[#172b2a] hover:bg-[#fef2f2] hover:text-[#991b1b] hover:border-[#fecaca] transition-colors whitespace-nowrap"
+            className="captain-btn-secondary py-1.5 px-3 hover:text-[#991b1b] hover:border-[#fecaca]"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{t('common.signOut')}</span>
@@ -318,61 +344,55 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
       </div>
 
       {/* Assigned Lane Banner (strictly locked to Captain's assigned lane) */}
-      <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-1 min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-label-sm text-light-on-surface-variant">
-            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{t('captain.assignedLane')}</span>
-          </span>
-          <h2 className={`${compact ? 'text-title-lg' : 'text-headline-lg'} text-light-on-surface`}>
-            {laneDisplayName}
-          </h2>
-          <p className="text-label-sm text-light-on-surface-variant">
-            {getAreaLabel(assignedLane.area, locale)} · {t('captain.laneRestricted')}
-          </p>
-        </div>
+      <section className="captain-panel-card sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col gap-1 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-label-sm text-light-on-surface-variant">
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('captain.assignedLane')}</span>
+            </span>
+            <h2 className={`${compact ? 'text-title-lg' : 'text-headline-lg'} text-light-on-surface`}>
+              {laneDisplayName}
+            </h2>
+            <p className="text-label-sm text-light-on-surface-variant">
+              {getAreaLabel(assignedLane.area, locale)} · {t('captain.laneRestricted')}
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-status-legal-container text-on-status-legal-container text-label-sm">
-            {t('nav.dayBadge', { parity: state.effectiveParity })}
-          </span>
-          <p
-            role="status"
-            className={`text-label-md rounded-sm px-3 py-1 tabular-nums ${currentMeta.containerClass}`}
-          >
-            {justSent
-              ? `${t(currentMeta.labelKey)} • ✓`
-              : `${t(currentMeta.labelKey)} • ${formatReportAge(assignedLane.minutesSinceUpdate, t)}`}
-          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-status-legal-container text-on-status-legal-container border border-[var(--pe-legal-border)] text-label-sm">
+              {t('nav.dayBadge', { parity: state.effectiveParity })}
+            </span>
+            <p
+              role="status"
+              className={`text-label-md rounded-full px-3.5 py-1 tabular-nums border border-transparent ${currentMeta.containerClass}`}
+            >
+              {justSent
+                ? `${t(currentMeta.labelKey)} • ✓`
+                : `${t(currentMeta.labelKey)} • ${formatReportAge(assignedLane.minutesSinceUpdate, t)}`}
+            </p>
+          </div>
         </div>
       </section>
 
       {/* Workspace Tabs (horizontally scrollable on small phones) */}
       {!compact && (
-        <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 rounded-full glass-inset w-full sm:w-auto sm:self-start">
-          <button
-            type="button"
-            onClick={() => setActiveTab('STATUS')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-label-md transition-colors whitespace-nowrap ${
-              activeTab === 'STATUS'
-                ? 'bg-light-surface-container-lowest text-light-on-surface shadow-xs'
-                : 'text-light-on-surface-variant hover:text-light-on-surface'
-            }`}
-          >
-            <Radio className="w-4 h-4" aria-hidden="true" />
-            <span>{t('captain.consoleTab')}</span>
-          </button>
+        <div className="captain-tabs-track no-scrollbar w-full sm:w-auto sm:self-start">
           <button
             type="button"
             onClick={() => setActiveTab('QR')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-label-md transition-colors whitespace-nowrap ${
-              activeTab === 'QR'
-                ? 'bg-light-surface-container-lowest text-light-on-surface shadow-xs'
-                : 'text-light-on-surface-variant hover:text-light-on-surface'
-            }`}
+            className={`captain-tab-btn ${activeTab === 'QR' ? 'is-active' : ''}`}
           >
             <QrCode className="w-4 h-4" aria-hidden="true" />
             <span>{t('captain.qrScanner')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('STATUS')}
+            className={`captain-tab-btn ${activeTab === 'STATUS' ? 'is-active' : ''}`}
+          >
+            <Radio className="w-4 h-4" aria-hidden="true" />
+            <span>{t('captain.consoleTab')}</span>
           </button>
           <button
             type="button"
@@ -380,31 +400,52 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
               setActiveTab('BOOKINGS');
               loadLaneBookings();
             }}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-label-md transition-colors whitespace-nowrap ${
-              activeTab === 'BOOKINGS'
-                ? 'bg-light-surface-container-lowest text-light-on-surface shadow-xs'
-                : 'text-light-on-surface-variant hover:text-light-on-surface'
-            }`}
+            className={`captain-tab-btn ${activeTab === 'BOOKINGS' ? 'is-active' : ''}`}
           >
             <CalendarClock className="w-4 h-4" aria-hidden="true" />
-            <span>
-              {t('captain.bookingsTab')} ({laneBookings.length})
-            </span>
+            <span>{t('captain.bookingsTab')}</span>
+            <span className="captain-tab-count">{laneBookings.length}</span>
           </button>
         </div>
       )}
 
-      {/* TAB 1: 1-Tap Lane Status + Rewards + 7d Records */}
+      {/* TAB 1 (Default): QR Scanner & Verification */}
+      {!compact && activeTab === 'QR' && (
+        <CaptainQrScanner onVerifiedChange={loadLaneBookings} />
+      )}
+
+      {/* TAB 2: 1-Tap Lane Status + 7d Records */}
       {(compact || activeTab === 'STATUS') && (
         <>
-          <section className="flex flex-col gap-3" aria-label="1-tap lane occupancy reporter">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-title-lg text-light-on-surface">{t('captain.tapStatus')}</p>
+          <section className="captain-panel-card" aria-label="1-tap lane occupancy reporter">
+            <div className="captain-panel-header">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <p className="text-title-lg text-light-on-surface">{t('captain.tapStatus')}</p>
+                {!compact && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-sm tabular-nums ${BUTTON_META[autoStatus].containerClass}`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        autoStatus === 'EMPTY'
+                          ? 'bg-status-free'
+                          : autoStatus === 'HALF'
+                            ? 'bg-status-filling'
+                            : 'bg-status-full'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Auto · {openSpots} {openSpots === 1 ? 'spot' : 'spots'} open
+                    </span>
+                  </span>
+                )}
+              </div>
               {!compact && (
                 <button
                   type="button"
                   onClick={() => setNoteOpen((p) => !p)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-label-sm text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low"
+                  className="captain-btn-secondary py-1.5 px-3"
                 >
                   {noteOpen ? (
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -423,7 +464,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
                 onChange={(e) => setNoteDraft(e.target.value)}
                 maxLength={140}
                 placeholder="Optional note..."
-                className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md px-3.5 py-2.5 text-body-md text-light-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-secondary"
+                className="w-full glass-input rounded-xl px-3.5 py-2.5 text-body-md"
               />
             )}
 
@@ -492,51 +533,33 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
             </div>
           </section>
 
-          {/* Reward Tracker Footer Card */}
-          <footer className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Award className="w-[26px] h-[26px] text-status-free shrink-0" aria-hidden="true" />
-                <span className="text-title-lg text-light-on-surface tabular-nums">
-                  {state.weeklyUpdateCount} / {state.weeklyTarget} • ₹{state.rewardAmount}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                {!compact && locale !== 'en' && (
-                  <span className="text-body-md text-light-on-surface-variant">
-                    आठवड्याचे {countDev} अपडेट • ₹{amtDev}
-                  </span>
-                )}
-                {isUnlocked && !compact && (
-                  <button
-                    type="button"
-                    onClick={() => setClaimOpen(true)}
-                    className="px-3.5 py-1.5 rounded-sm bg-status-free text-on-status-free text-label-sm hover:bg-light-primary transition-colors"
-                  >
-                    {latestClaim ? t('common.active') : `Claim ₹${state.rewardAmount}`}
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="w-full h-3 rounded-full bg-light-surface-container-low overflow-hidden border border-light-outline-variant">
-              <div
-                className="h-full bg-status-free rounded-full transition-[width] duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-          </footer>
-
           {/* 7-Day Parking Records History */}
           {!compact && (
-            <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-3 overflow-x-auto">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-light-outline-variant/60">
-                <h2 className="text-title-md text-light-on-surface">
-                  {t('captain.recordsTitle', { days: retentionDays })}
-                </h2>
-                <span className="text-label-sm text-light-on-surface-variant">
-                  {t('captain.autoDeleted')} · {records.length}
-                </span>
+            <section className="captain-records-card">
+              <div className="captain-records-header">
+                <div className="captain-records-title-group">
+                  <div className="captain-records-icon-box">
+                    <ClipboardList className="w-[18px] h-[18px]" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-title-md text-light-on-surface">
+                      {t('captain.recordsTitle', { days: retentionDays })}
+                    </h2>
+                    <p className="text-label-sm text-light-on-surface-variant">
+                      {t('captain.autoDeleted')}
+                    </p>
+                  </div>
+                </div>
+                <div className="captain-records-meta">
+                  <span className="captain-records-retention-pill">
+                    Showing {Math.min(15, records.length)} of {records.length}
+                  </span>
+                  <span className="captain-records-count-pill">
+                    {records.length} {records.length === 1 ? 'record' : 'records'}
+                  </span>
+                </div>
               </div>
+
               {records.length === 0 ? (
                 <EmptyState
                   icon={<Clock className="w-5 h-5" aria-hidden="true" />}
@@ -544,65 +567,99 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
                   description="Your status updates and driver check-ins from the last 7 days will appear here."
                 />
               ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-light-outline-variant/60 text-label-sm text-light-on-surface-variant">
-                      <th className="py-2 pr-3 font-semibold">Date & Time</th>
-                      <th className="py-2 pr-3 font-semibold">Type</th>
-                      <th className="py-2 pr-3 font-semibold">Lane</th>
-                      <th className="py-2 pr-3 font-semibold">Detail</th>
-                      <th className="py-2 font-semibold">By</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-light-outline-variant/40">
-                    {records.slice(0, 15).map((rec) => (
-                      <tr key={rec.id}>
-                        <td className="py-2 pr-3 text-label-sm text-light-on-surface-variant whitespace-nowrap tabular-nums">
-                          {formatRecordDate(rec.createdAt)}
-                        </td>
-                        <td className="py-2 pr-3 text-label-sm text-light-secondary whitespace-nowrap">
-                          {rec.recordType}
-                        </td>
-                        <td className="py-2 pr-3 text-body-md text-light-on-surface whitespace-nowrap">
-                          {rec.laneName}
-                        </td>
-                        <td className="py-2 pr-3 text-label-sm text-light-on-surface whitespace-nowrap">
-                          {rec.status ?? rec.vehicleType ?? '—'}
-                          {rec.note ? ` · ${rec.note}` : ''}
-                        </td>
-                        <td className="py-2 text-body-md text-light-on-surface-variant whitespace-nowrap">
-                          {rec.captainName ?? 'Driver'}
-                        </td>
+                <div className="captain-records-table-shell">
+                  <table className="captain-records-table">
+                    <thead>
+                      <tr>
+                        <th>Date &amp; Time</th>
+                        <th>Type</th>
+                        <th>Lane</th>
+                        <th>Detail</th>
+                        <th>By</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {records.slice(0, 15).map((rec) => {
+                        const typeMeta = getRecordTypeMeta(rec.recordType);
+                        const actor = rec.captainName ?? 'Driver';
+                        const isCaptainActor = Boolean(rec.captainName);
+                        return (
+                          <tr key={rec.id}>
+                            <td className="captain-records-time">
+                              {formatRecordDate(rec.createdAt)}
+                            </td>
+                            <td>
+                              <span className={`captain-type-badge ${typeMeta.badgeClass}`}>
+                                <span className="captain-type-dot" aria-hidden="true" />
+                                <span>{typeMeta.label}</span>
+                              </span>
+                            </td>
+                            <td className="captain-records-lane">{rec.laneName}</td>
+                            <td>
+                              <div className="captain-records-detail-cell">
+                                {rec.status ? (
+                                  <span className={getStatusPillClass(rec.status)}>
+                                    {rec.status === 'HALF' ? 'HALF FULL' : rec.status}
+                                  </span>
+                                ) : rec.vehicleType ? (
+                                  <span className="captain-vehicle-pill">{rec.vehicleType}</span>
+                                ) : (
+                                  <span className="text-label-sm text-light-on-surface-variant">—</span>
+                                )}
+                                {rec.note && (
+                                  <span className="captain-records-note" title={rec.note}>
+                                    {rec.note}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              <span className="captain-actor-chip">
+                                <span
+                                  className={`captain-actor-avatar ${isCaptainActor ? 'is-captain' : ''}`}
+                                  aria-hidden="true"
+                                >
+                                  {actor.charAt(0).toUpperCase()}
+                                </span>
+                                <span>{actor}</span>
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </section>
           )}
         </>
       )}
 
-      {/* TAB 2: QR Scanner & Verification */}
-      {!compact && activeTab === 'QR' && (
-        <CaptainQrScanner onVerifiedChange={loadLaneBookings} />
-      )}
-
       {/* TAB 3: Assigned Lane Bookings */}
       {!compact && activeTab === 'BOOKINGS' && (
-        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-3 overflow-x-auto">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-light-outline-variant/60">
-            <div>
-              <h2 className="text-title-md text-light-on-surface">
-                {t('captain.bookingsTab')} · {assignedLane.name}
-              </h2>
-              <p className="text-label-sm text-light-on-surface-variant">
-                {t('captain.laneRestricted')}
-              </p>
+        <section className="captain-panel-card">
+          <div className="captain-panel-header">
+            <div className="captain-records-title-group">
+              <div className="captain-records-icon-box">
+                <CalendarClock className="w-[18px] h-[18px]" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-title-md text-light-on-surface">
+                  {t('captain.bookingsTab')} · {assignedLane.name}
+                </h2>
+                <p className="text-label-sm text-light-on-surface-variant">
+                  {t('captain.laneRestricted')}
+                </p>
+              </div>
             </div>
-            <span className="text-label-sm text-light-on-surface-variant tabular-nums">
-              {bookingsBusy ? '...' : laneBookings.length}
-            </span>
+            <div className="captain-records-meta">
+              <span className="captain-records-count-pill">
+                {bookingsBusy
+                  ? '...'
+                  : `${laneBookings.length} ${laneBookings.length === 1 ? 'booking' : 'bookings'}`}
+              </span>
+            </div>
           </div>
 
           {laneBookings.length === 0 ? (
@@ -612,81 +669,77 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
               description="Driver reservations assigned to your lane will appear here automatically."
             />
           ) : (
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-light-outline-variant/60 text-label-sm text-light-on-surface-variant">
-                  <th className="py-2 pr-3 font-semibold">ID</th>
-                  <th className="py-2 pr-3 font-semibold">Vehicle / Driver</th>
-                  <th className="py-2 pr-3 font-semibold">Window</th>
-                  <th className="py-2 pr-3 font-semibold">Status</th>
-                  <th className="py-2 text-right font-semibold">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-light-outline-variant/40">
-                {laneBookings.map((bkg) => (
-                  <tr key={bkg.id}>
-                    <td className="py-2.5 pr-3 font-mono text-label-sm text-light-on-surface whitespace-nowrap">
-                      {bkg.id}
-                    </td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap">
-                      <p className="font-mono text-label-sm font-semibold text-light-on-surface">
-                        {bkg.vehicleReg} ({bkg.vehicleType})
-                      </p>
-                      <p className="text-label-sm text-light-on-surface-variant">
-                        {bkg.driverName} · {t('booking.demoPayment')} · ₹{bkg.amountInr}
-                      </p>
-                    </td>
-                    <td className="py-2.5 pr-3 text-label-sm text-light-on-surface-variant whitespace-nowrap tabular-nums">
-                      {formatRecordDate(bkg.startTime)} → {formatRecordDate(bkg.endTime)}
-                    </td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap">
-                      <BookingStatusBadge status={bkg.status} />
-                    </td>
-                    <td className="py-2.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        {bkg.status === 'APPROVED' && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await startCaptainParking(bkg.id);
-                              loadLaneBookings();
-                            }}
-                            className="px-2.5 py-1 rounded-sm bg-light-secondary text-light-on-secondary text-label-sm hover:opacity-95"
-                          >
-                            {t('captain.startParking')}
-                          </button>
-                        )}
-                        {(bkg.status === 'APPROVED' || bkg.status === 'ACTIVE') && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await completeBooking(bkg.id);
-                              loadLaneBookings();
-                            }}
-                            className="px-2.5 py-1 rounded-sm bg-status-free text-on-status-free text-label-sm hover:bg-light-primary"
-                          >
-                            {t('captain.completeParking')}
-                          </button>
-                        )}
-                      </div>
-                    </td>
+            <div className="captain-records-table-shell">
+              <table className="captain-records-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Vehicle / Driver</th>
+                    <th>Window</th>
+                    <th>Status</th>
+                    <th className="text-right">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {laneBookings.map((bkg) => (
+                    <tr key={bkg.id}>
+                      <td>
+                        <span className="captain-booking-id">{bkg.id}</span>
+                      </td>
+                      <td>
+                        <div className="captain-booking-vehicle">
+                          <span>{bkg.vehicleReg}</span>
+                          <span className="captain-vehicle-pill">{bkg.vehicleType}</span>
+                        </div>
+                        <p className="captain-booking-driver flex items-center gap-1.5">
+                          <span>{bkg.driverName}</span>
+                          <span>·</span>
+                          <span>{t('booking.demoPayment')}</span>
+                          <span className="captain-booking-amount">₹{bkg.amountInr}</span>
+                        </p>
+                      </td>
+                      <td className="captain-records-time">
+                        {formatRecordDate(bkg.startTime)} → {formatRecordDate(bkg.endTime)}
+                      </td>
+                      <td>
+                        <BookingStatusBadge status={bkg.status} />
+                      </td>
+                      <td className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {bkg.status === 'APPROVED' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await startCaptainParking(bkg.id);
+                                loadLaneBookings();
+                              }}
+                              className="captain-action-btn captain-action-start"
+                            >
+                              {t('captain.startParking')}
+                            </button>
+                          )}
+                          {(bkg.status === 'APPROVED' || bkg.status === 'ACTIVE') && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await completeBooking(bkg.id);
+                                loadLaneBookings();
+                              }}
+                              className="captain-action-btn captain-action-complete"
+                            >
+                              {t('captain.completeParking')}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       )}
-
-      <ClaimRewardModal
-        open={claimOpen}
-        rewardAmount={state.rewardAmount}
-        existingClaim={latestClaim}
-        onClose={() => setClaimOpen(false)}
-        onSubmitClaim={(phone, operator) => {
-          claimReward(phone, operator);
-        }}
-      />
     </div>
   );
 }

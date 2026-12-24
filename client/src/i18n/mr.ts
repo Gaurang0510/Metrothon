@@ -114,7 +114,7 @@ export const mr: Record<TranslationKey, string> = {
   'captain.empty': 'रिकामा',
   'captain.emptySub': '६+ जागा रिकाम्या',
   'captain.half': 'अर्धा भरलेला',
-  'captain.halfSub': '२–५ जागा शिल्लक',
+  'captain.halfSub': '१–५ जागा रिकाम्या',
   'captain.full': 'पूर्ण भरलेला',
   'captain.fullSub': 'जागा उपलब्ध नाही',
   'captain.qrScanner': 'ड्रायव्हर QR स्कॅन करा',
