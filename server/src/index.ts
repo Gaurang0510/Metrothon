@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type {
   ActiveCheckIn,
   CaptainAvailability,
+  CaptainProfile,
   CaptainReportStatus,
   CaptainShift,
   EventCategory,
@@ -37,13 +38,14 @@ import {
 } from '../../shared/bookings.ts';
 import { createInitialStore } from '../../shared/seedData.ts';
 import { GullyPassDB } from './db.ts';
+import { adminPasscode, captainOtpMode, requestIp, requiresEnvPasscode } from './auth.ts';
 import { getSupabaseEnv, isSupabaseConfigured } from './supabase.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
-dotenv.config({ path: path.resolve(PROJECT_ROOT, '.env') });
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
+dotenv.config({ quiet: true, path: path.resolve(PROJECT_ROOT, '.env') });
+dotenv.config({ quiet: true, path: path.resolve(__dirname, '../.env') });
 const PORT = Number(process.env.PORT ?? 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 const ALLOWED_ORIGINS = new Set(
@@ -100,6 +102,12 @@ let store: PersistedStore = createInitialStore();
 let db: GullyPassDB;
 let lastStoreSyncMs = 0;
 const isVercel = Boolean(process.env.VERCEL);
+const checkoutCookieOptions = {
+  path: '/api/checkout',
+  httpOnly: true,
+  sameSite: 'strict',
+  secure: isProduction || isVercel,
+} as const;
 
 async function refreshStoreIfNeeded(force: boolean = false): Promise<void> {
   if (!db) return;
@@ -216,6 +224,11 @@ async function expireStaleCheckIns(nowMs: number = Date.now()): Promise<number> 
   return expiredIds.length;
 }
 
+function publicClaim({ id, operator, amount, claimedAt }: PersistedStore['claims'][number]) {
+  // Older claims accepted arbitrary operator text.
+  return { id, operator: VALID_OPERATORS.has(operator as TelecomOperator) ? operator : '', amount, claimedAt };
+}
+
 async function buildSnapshot(nowMs: number = Date.now()): Promise<ServerStateSnapshot> {
   const calendarParity = getCalendarParity(new Date(nowMs));
   const effectiveParity = getEffectiveParity(store.parityOverride, new Date(nowMs));
@@ -231,17 +244,20 @@ async function buildSnapshot(nowMs: number = Date.now()): Promise<ServerStateSna
 
   return {
     serverTime: nowMs,
+    captainOtpMode: captainOtpMode(),
     calendarParity,
     parityOverride: store.parityOverride,
     effectiveParity,
     lanes: computedLanes,
-    checkIns: store.checkIns,
+    checkIns: store.checkIns.map(({ id, laneId, laneName, vehicleType, createdAt, expiresAt }) => ({
+      id, laneId, laneName, vehicleType, createdAt, expiresAt,
+    })),
     events: store.events,
     kpis,
     weeklyUpdateCount: store.weeklyUpdateCount,
     weeklyTarget: store.weeklyTarget,
     rewardAmount: store.rewardAmount,
-    claims: store.claims,
+    claims: store.claims.map(publicClaim),
   };
 }
 
@@ -291,28 +307,52 @@ const pingInterval = !isVercel
   : null;
 pingInterval?.unref?.();
 
-async function deliverSmsOtp(mobile: string, otp: string): Promise<'sms_gateway' | 'preview'> {
-  const webhookUrl = process.env.SMS_WEBHOOK_URL?.trim();
-  const apiKey = process.env.SMS_API_KEY?.trim();
-  if (!webhookUrl) return 'preview';
-
+async function deliverSmsOtp(mobile: string, otp: string): Promise<boolean> {
   try {
-    const parsed = new URL(webhookUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return 'preview';
+    const url = new URL(process.env.SMS_WEBHOOK_URL?.trim() ?? '');
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    const apiKey = process.env.SMS_API_KEY?.trim();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    const resp = await fetch(parsed.toString(), {
+    const resp = await fetch(url, {
       method: 'POST',
       headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
         to: `+91${mobile}`,
         message: `Your GullyPass Captain login OTP is ${otp}. Valid for 5 minutes.`,
       }),
     });
-    return resp.ok ? 'sms_gateway' : 'preview';
+    if (!resp.ok) return false;
+    if (resp.headers.get('content-type')?.includes('application/json') && resp.status !== 204) {
+      const result = await resp.json() as { success?: boolean; ok?: boolean; error?: unknown } | null;
+      if (result?.success === false || result?.ok === false || result?.error) return false;
+    }
+    return true;
   } catch {
-    return 'preview';
+    return false;
   }
+}
+
+function tooManyAttempts(res: Response, retryAfterSec: number): void {
+  res.set('Retry-After', String(retryAfterSec)).status(429).json({
+    code: 'RATE_LIMITED',
+    error: `Too many attempts. Try again in ${retryAfterSec} seconds.`,
+    retryAfterSec,
+  });
+}
+
+async function allowAuthAttempt(
+  req: Request, res: Response, action: 'admin' | 'otp-send' | 'otp-verify' | 'firebase', mobile?: string
+): Promise<boolean> {
+  const ipLimit = { admin: 5, 'otp-send': 15, 'otp-verify': 30, firebase: 30 }[action];
+  let wait = await db.consumeAuthAttempt(`${action}:ip:${requestIp(req)}`, ipLimit);
+  if (!wait && mobile && /^[6-9]\d{9}$/.test(mobile)) {
+    wait = await db.consumeAuthAttempt(`${action}:mobile:${mobile}`, action === 'otp-send' ? 5 : 10);
+  }
+  if (wait) tooManyAttempts(res, wait);
+  return !wait;
 }
 
 function getEffectiveDateParityForSlot(startTimeMs: number): 'ODD' | 'EVEN' {
@@ -325,6 +365,15 @@ function getEffectiveDateParityForSlot(startTimeMs: number): 'ODD' | 'EVEN' {
   return isToday
     ? getEffectiveParity(store.parityOverride, now)
     : getCalendarParity(targetDate);
+}
+
+function requireApprovedCaptain(captain: CaptainProfile, res: Response): boolean {
+  if (captain.isActive && !captain.approvalPending) return true;
+  res.status(403).json({
+    approvalPending: captain.approvalPending,
+    error: captain.approvalPending ? 'Waiting for admin approval.' : 'This Captain account has been deactivated by Admin.',
+  });
+  return false;
 }
 
 async function requireAdmin(req: Request, res: Response): Promise<boolean> {
@@ -340,11 +389,11 @@ let appPromise: Promise<express.Express> | null = null;
 
 export async function getExpressApp(): Promise<express.Express> {
   if (appPromise) return appPromise;
-  appPromise = createApp();
+  appPromise = startApp();
   return appPromise;
 }
 
-async function createApp(): Promise<express.Express> {
+async function startApp(): Promise<express.Express> {
   if (!isSupabaseConfigured()) {
     const env = getSupabaseEnv();
     const message = [
@@ -360,17 +409,19 @@ async function createApp(): Promise<express.Express> {
     process.exit(1);
   }
 
-  db = new GullyPassDB();
+  return createApp(new GullyPassDB());
+}
+
+export async function createApp(database: GullyPassDB): Promise<express.Express> {
+  db = database;
   store = await db.init();
   lastStoreSyncMs = Date.now();
-  console.log(
-    `[Supabase] Connected (${getSupabaseEnv().url}) · ${store.lanes.length} lanes loaded`
-  );
 
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
   app.use((req: Request, res: Response, next) => {
+    if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
     const origin = req.headers.origin;
     if (origin && ALLOWED_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -441,14 +492,14 @@ async function createApp(): Promise<express.Express> {
   );
 
   // -------------------------------------------------------
-  // ADMIN AUTH (One-time setup when env ADMIN_PASSCODE unset)
+  // ADMIN AUTH (first-run setup is restricted to local development)
   // -------------------------------------------------------
 
   app.get(
     '/api/admin/auth/status',
     asyncRoute(async (req: Request, res: Response) => {
-      const envManaged = Boolean(process.env.ADMIN_PASSCODE?.trim());
-      const configured = envManaged || (await db.hasClaimedAdminPassword());
+      const envManaged = requiresEnvPasscode() || Boolean(adminPasscode());
+      const configured = envManaged ? Boolean(adminPasscode()) : await db.hasClaimedAdminPassword();
       const authenticated = await db.isAdminSessionValid(extractBearerToken(req));
       res.json({ configured, envManaged, authenticated });
     })
@@ -457,6 +508,10 @@ async function createApp(): Promise<express.Express> {
   app.post(
     '/api/admin/auth/setup',
     asyncRoute(async (req: Request, res: Response) => {
+      if (requiresEnvPasscode() || adminPasscode()) {
+        res.status(403).json({ error: 'Admin setup is disabled on this server.' });
+        return;
+      }
       const passcode = sanitizeText(req.body?.passcode, 100);
       if (passcode.length < 6) {
         res.status(400).json({ error: 'Choose an admin passcode of at least 6 characters.' });
@@ -474,6 +529,11 @@ async function createApp(): Promise<express.Express> {
   app.post(
     '/api/admin/auth/login',
     asyncRoute(async (req: Request, res: Response) => {
+      if (requiresEnvPasscode() && !adminPasscode()) {
+        res.status(503).json({ error: 'Admin sign-in is unavailable. Contact the server administrator.' });
+        return;
+      }
+      if (!(await allowAuthAttempt(req, res, 'admin'))) return;
       const passcode = sanitizeText(req.body?.passcode, 100);
       if (!passcode) {
         res.status(400).json({ error: 'Enter the admin passcode.' });
@@ -640,8 +700,8 @@ async function createApp(): Promise<express.Express> {
 
       await appendEvent(
         'CHECKIN',
-        `Reservation ${booking.id} confirmed at ${lane.name}`,
-        `${vehicleReg} (${vehicleType}) · ${durationMinutes}m · ₹${amountInr}`,
+        `Reservation confirmed at ${lane.name}`,
+        `${vehicleType} · ${durationMinutes}m · ₹${amountInr}`,
         lane.id
       );
       const snapshot = await buildSnapshot();
@@ -724,7 +784,7 @@ async function createApp(): Promise<express.Express> {
         targetId: id,
         details: `${booking.vehicleReg} cancelled reservation at ${booking.laneName}`,
       });
-      await appendEvent('CHECKOUT', `Booking ${id} cancelled`, `${booking.laneName} slot released`, booking.laneId);
+      await appendEvent('CHECKOUT', 'Booking cancelled', `${booking.laneName} slot released`, booking.laneId);
       const snapshot = await buildSnapshot();
       await broadcastState();
       res.json({ ok: true, booking: updated, state: snapshot });
@@ -801,8 +861,8 @@ async function createApp(): Promise<express.Express> {
       });
       await appendEvent(
         'CHECKOUT',
-        `Penalty ₹${booking.penaltyInr} paid (${id})`,
-        `${booking.vehicleReg} cleared overdue fee`,
+        `Penalty ₹${booking.penaltyInr} paid`,
+        `Overdue fee cleared at ${booking.laneName}`,
         booking.laneId
       );
       broadcastState();
@@ -885,13 +945,13 @@ async function createApp(): Promise<express.Express> {
         details: `${captain.badgeId} registered for ${lane.name} (${lane.area})`,
       });
 
-      await appendEvent('REPORT', `New Lane Captain registered: ${captain.fullName}`, `${captain.badgeId} · ${lane.name}`, lane.id);
+      await appendEvent('REPORT', 'Captain application received', lane.name, lane.id);
       broadcastState();
 
       res.status(201).json({
         ok: true,
         captain: { ...captain, mobile: captain.maskedMobile },
-        message: 'Registration saved. You can now sign in with your mobile number and OTP.',
+        message: 'Registration saved. An admin must approve your account before you can sign in.',
       });
     })
   );
@@ -900,6 +960,7 @@ async function createApp(): Promise<express.Express> {
     '/api/captain/otp/send',
     asyncRoute(async (req: Request, res: Response) => {
       const mobile = normalizeMobile(req.body?.mobile);
+      if (!(await allowAuthAttempt(req, res, 'otp-send', mobile))) return;
       if (!/^[6-9]\d{9}$/.test(mobile)) {
         res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number.' });
         return;
@@ -912,16 +973,22 @@ async function createApp(): Promise<express.Express> {
         });
         return;
       }
-      if (!captain.isActive) {
-        res.status(403).json({ error: 'This Captain account has been deactivated by Admin.' });
+      if (!requireApprovedCaptain(captain, res)) return;
+      const deliveryMode = captainOtpMode();
+      if (!deliveryMode) {
+        res.status(503).json({ code: 'SMS_UNAVAILABLE', error: 'SMS delivery is unavailable. Please try again later.' });
         return;
       }
       const result = await db.createOtpChallenge(mobile);
       if (!result.ok) {
-        res.status(429).json({ error: result.error, retryAfterSec: result.retryAfterSec });
+        tooManyAttempts(res, result.retryAfterSec ?? 30);
         return;
       }
-      const deliveryMode = await deliverSmsOtp(mobile, result.otp);
+      if (deliveryMode === 'sms_gateway' && !(await deliverSmsOtp(mobile, result.otp))) {
+        await db.invalidateOtpChallenge(result.id);
+        res.status(502).json({ code: 'SMS_UNAVAILABLE', error: 'SMS delivery failed. Please request a new OTP later.' });
+        return;
+      }
       res.json({
         ok: true,
         maskedMobile: captain.maskedMobile,
@@ -936,6 +1003,7 @@ async function createApp(): Promise<express.Express> {
     '/api/captain/otp/verify',
     asyncRoute(async (req: Request, res: Response) => {
       const mobile = normalizeMobile(req.body?.mobile);
+      if (!(await allowAuthAttempt(req, res, 'otp-verify', mobile))) return;
       const otp = sanitizeText(req.body?.otp, 10).replace(/\D/g, '');
       if (!/^[6-9]\d{9}$/.test(mobile)) {
         res.status(400).json({ error: 'Enter a valid 10-digit mobile number.' });
@@ -964,6 +1032,7 @@ async function createApp(): Promise<express.Express> {
     '/api/captain/mobile-check',
     asyncRoute(async (req: Request, res: Response) => {
       const mobile = normalizeMobile(req.query.mobile);
+      if (!(await allowAuthAttempt(req, res, 'otp-send', mobile))) return;
       if (!/^[6-9]\d{9}$/.test(mobile)) {
         res.status(400).json({ error: 'Enter a valid 10-digit Indian mobile number.' });
         return;
@@ -973,7 +1042,7 @@ async function createApp(): Promise<express.Express> {
         res.json({ ok: true, registered: false, active: false });
         return;
       }
-      res.json({ ok: true, registered: true, active: captain.isActive });
+      res.json({ ok: true, registered: true, active: captain.isActive && !captain.approvalPending, approvalPending: captain.approvalPending });
     })
   );
 
@@ -981,6 +1050,7 @@ async function createApp(): Promise<express.Express> {
   app.post(
     '/api/captain/auth/firebase',
     asyncRoute(async (req: Request, res: Response) => {
+      if (!(await allowAuthAttempt(req, res, 'firebase'))) return;
       if (!cachedFirebaseProjectId) {
         res.status(503).json({ error: 'Firebase Auth verifier is not configured on this server.' });
         return;
@@ -1006,10 +1076,7 @@ async function createApp(): Promise<express.Express> {
           });
           return;
         }
-        if (!captain.isActive) {
-          res.status(403).json({ error: 'This Captain account has been deactivated by Admin.' });
-          return;
-        }
+        if (!requireApprovedCaptain(captain, res)) return;
         const { token, expiresAt } = await db.createSessionForCaptain(captain);
         await db.addAuditLog({
           actorRole: 'CAPTAIN',
@@ -1217,8 +1284,8 @@ async function createApp(): Promise<express.Express> {
 
       await appendEvent(
         'CHECKIN',
-        `QR Approved by ${captain.fullName}`,
-        `${booking.vehicleReg} · ${booking.laneName} (${booking.id})`,
+        'QR approved by Lane Captain',
+        `${booking.vehicleType} · ${booking.laneName}`,
         booking.laneId
       );
       broadcastState();
@@ -1362,7 +1429,7 @@ async function createApp(): Promise<express.Express> {
         address: address || `${lane.area}, Nagpur`,
         emergencyContact,
         upiOperator,
-      });
+      }, true);
       await db.addAuditLog({
         actorRole: 'ADMIN',
         actorName: 'Admin',
@@ -1416,8 +1483,8 @@ async function createApp(): Promise<express.Express> {
       if (req.body?.upiOperator !== undefined && VALID_OPERATORS.has(req.body.upiOperator)) {
         patch.upiOperator = req.body.upiOperator;
       }
-      if (req.body?.isActive !== undefined) {
-        patch.isActive = Boolean(req.body.isActive);
+      if (typeof req.body?.isActive === 'boolean') {
+        patch.isActive = req.body.isActive;
         if (patch.isActive !== existing.isActive) {
           changes.push(patch.isActive ? 'activated' : 'deactivated');
         }
@@ -1435,7 +1502,7 @@ async function createApp(): Promise<express.Express> {
             patch.isActive === false
               ? 'CAPTAIN_DEACTIVATED'
               : patch.isActive === true && !existing.isActive
-                ? 'CAPTAIN_ACTIVATED'
+                ? existing.approvalPending ? 'CAPTAIN_APPROVED' : 'CAPTAIN_ACTIVATED'
                 : patch.assignedLaneId && patch.assignedLaneId !== existing.assignedLaneId
                   ? 'CAPTAIN_REASSIGNED'
                   : 'CAPTAIN_UPDATED',
@@ -1501,8 +1568,8 @@ async function createApp(): Promise<express.Express> {
       });
       await appendEvent(
         'CHECKOUT',
-        `QR expired (${id}) · ₹${updated.penaltyInr} penalty`,
-        `${updated.vehicleReg} overdue by ${updated.overdueMinutes}m`,
+        `QR expired · ₹${updated.penaltyInr} penalty`,
+        `${updated.laneName} · ${updated.overdueMinutes}m overdue`,
         updated.laneId
       );
       broadcastState();
@@ -1600,8 +1667,8 @@ async function createApp(): Promise<express.Express> {
 
       await appendEvent(
         'REPORT',
-        `${captain.fullName} marked ${lane.name} as ${status}`,
-        note ? `${lane.area} · ${note}` : `${lane.area} · ${captain.badgeId}`,
+        `Lane Captain marked ${lane.name} as ${status}`,
+        lane.area,
         lane.id
       );
       const snapshot = await buildSnapshot();
@@ -1650,7 +1717,7 @@ async function createApp(): Promise<express.Express> {
         createdAt: nowMs,
         expiresAt: nowMs + CHECKIN_DURATION_MS,
       };
-      await db.insertCheckIn(checkIn);
+      const checkoutToken = await db.insertCheckIn(checkIn);
       store.checkIns = [checkIn, ...store.checkIns];
       await db.insertParkingRecord({
         recordType: 'CHECKIN',
@@ -1669,6 +1736,10 @@ async function createApp(): Promise<express.Express> {
       );
       const snapshot = await buildSnapshot();
       await broadcastState();
+      res.cookie(`gp_checkout_${checkIn.id}`, checkoutToken, {
+        ...checkoutCookieOptions,
+        maxAge: CHECKIN_DURATION_MS,
+      });
       res.json({ ok: true, checkIn, state: snapshot });
     })
   );
@@ -1677,17 +1748,22 @@ async function createApp(): Promise<express.Express> {
     '/api/checkout',
     asyncRoute(async (req: Request, res: Response) => {
       await expireStaleCheckIns();
-      const checkInId = sanitizeText(req.body?.checkInId, 80);
-      if (!checkInId) {
-        res.status(400).json({ error: 'checkInId is required.' });
+      const checkInId = req.body?.checkInId;
+      if (typeof checkInId !== 'string' || !/^chk-[a-z0-9-]{1,76}$/.test(checkInId)) {
+        res.status(400).json({ error: 'A valid checkInId is required.' });
         return;
       }
-      const existing = store.checkIns.find((c) => c.id === checkInId);
+      const cookieName = `gp_checkout_${checkInId}`;
+      const cookie = req.get('cookie')?.split(';')
+        .map((c) => c.trim())
+        .find((c) => c.startsWith(`${cookieName}=`));
+      const token = cookie?.slice(cookieName.length + 1);
+      const existing = token && /^[a-f0-9]{64}$/.test(token) ? await db.checkout(checkInId, token) : null;
       if (!existing) {
-        res.status(404).json({ error: 'Active check-in not found or already expired.' });
+        res.status(403).json({ error: 'Check out on the device you used to check in, before the pass expires.' });
         return;
       }
-      await db.deleteCheckIn(checkInId);
+      res.clearCookie(cookieName, checkoutCookieOptions);
       const lane = store.lanes.find((l) => l.id === existing.laneId);
       store.checkIns = store.checkIns.filter((c) => c.id !== checkInId);
       if (lane) {
@@ -1752,7 +1828,7 @@ async function createApp(): Promise<express.Express> {
         return;
       }
       const rawPhone = normalizeMobile(req.body?.phone);
-      const operator = sanitizeText(req.body?.operator, 20) || captain.upiOperator;
+      const operator = VALID_OPERATORS.has(req.body?.operator) ? req.body.operator : captain.upiOperator;
       if (rawPhone.length !== 10) {
         res.status(400).json({ error: 'Valid 10-digit mobile number is required.' });
         return;
@@ -1766,10 +1842,10 @@ async function createApp(): Promise<express.Express> {
       };
       await db.insertRewardClaim(claim);
       store.claims = [claim, ...store.claims];
-      await appendEvent('REPORT', `${captain.fullName} queued reward (${operator})`, `₹${store.rewardAmount} recharge request recorded`);
+      await appendEvent('REPORT', `Lane Captain queued reward (${operator})`, `₹${store.rewardAmount} recharge request recorded`);
       const snapshot = await buildSnapshot();
       await broadcastState();
-      res.json({ ok: true, claim, state: snapshot });
+      res.json({ ok: true, claim: publicClaim(claim), state: snapshot });
     })
   );
 
@@ -1887,7 +1963,7 @@ async function createApp(): Promise<express.Express> {
   return app;
 }
 
-if (!isVercel) {
+if (!isVercel && process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   getExpressApp()
     .then((app) => {
       app.listen(PORT, '0.0.0.0', () => {

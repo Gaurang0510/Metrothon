@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Award, X, CheckCircle2 } from 'lucide-react';
-import type { RewardClaim } from '../../../shared/types';
+import type { PublicRewardClaim } from '../../../shared/types';
 
 function formatClockTime(timestamp: number): string {
   try {
@@ -17,7 +17,7 @@ function formatClockTime(timestamp: number): string {
 interface ClaimRewardModalProps {
   open: boolean;
   rewardAmount: number;
-  existingClaim: RewardClaim | null;
+  existingClaim: PublicRewardClaim | null;
   onClose: () => void;
   onSubmitClaim: (phone: string, operator: string) => void;
 }
@@ -31,7 +31,7 @@ export function ClaimRewardModal({
   onClose,
   onSubmitClaim,
 }: ClaimRewardModalProps) {
-  const [phone, setPhone] = useState(existingClaim?.phone ?? '');
+  const [phone, setPhone] = useState('');
   const [operator, setOperator] = useState(existingClaim?.operator ?? 'Jio');
   const [error, setError] = useState('');
 
@@ -94,7 +94,7 @@ export function ClaimRewardModal({
               <div className="flex flex-col gap-1">
                 <p className="text-label-md">Recharge request saved for this week</p>
                 <p className="text-body-md tabular-nums">
-                  ₹{existingClaim.amount} · {existingClaim.operator} · +91 {existingClaim.phone}
+                  ₹{existingClaim.amount} · {existingClaim.operator}
                 </p>
                 <p className="text-label-sm opacity-85">
                   Submitted at {formatClockTime(existingClaim.claimedAt)}

@@ -30,11 +30,13 @@ import {
 } from '../../shared/bookings.ts';
 import { createInitialStore } from '../../shared/seedData.ts';
 import { getSupabaseAdmin } from './supabase.ts';
+import { adminPasscode, adminSessionHash, requiresEnvPasscode } from './auth.ts';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_COOLDOWN_MS = 30 * 1000;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const CHECK_IN_COLUMNS = 'id,lane_id,lane_name,vehicle_type,driver_label,created_at,expires_at';
 
 const VALID_OVERRIDES = new Set<ParityOverride>(['AUTO', 'ODD', 'EVEN']);
 
@@ -110,6 +112,7 @@ interface RawCaptainRow {
   emergency_contact: string;
   upi_operator: TelecomOperator;
   is_active: boolean | number;
+  approval_pending: boolean;
   availability_status: CaptainAvailability;
   created_at: number | string;
   last_login_at: number | string | null;
@@ -314,6 +317,7 @@ function rowToCaptainProfile(
     emergencyContact: row.emergency_contact,
     upiOperator: row.upi_operator,
     isActive: row.is_active === true || row.is_active === 1,
+    approvalPending: row.approval_pending,
     availabilityStatus: row.availability_status ?? 'ON_DUTY',
     approvalsCount,
     rejectionsCount,
@@ -406,8 +410,8 @@ export class GullyPassDB {
   public async loadPersistedStore(): Promise<PersistedStore> {
     const [lanesRes, checkInsRes, eventsRes, settingsRes, claimsRes] = await Promise.all([
       this.client.from('lanes').select('*').order('sort_order', { ascending: true }),
-      this.client.from('check_ins').select('*').order('created_at', { ascending: false }),
-      this.client.from('system_events').select('*').order('timestamp', { ascending: false }).limit(80),
+      this.client.from('check_ins').select(CHECK_IN_COLUMNS).order('created_at', { ascending: false }),
+      this.client.from('system_events').select('*').eq('is_public', true).order('timestamp', { ascending: false }).limit(80),
       this.client.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       this.client.from('reward_claims').select('*').order('claimed_at', { ascending: false }),
     ]);
@@ -470,6 +474,7 @@ export class GullyPassDB {
         store.events.slice(0, 80).map((e) => ({
           id: e.id,
           category: e.category,
+          is_public: true,
           title: e.title,
           detail: e.detail,
           lane_id: e.laneId ?? null,
@@ -525,9 +530,11 @@ export class GullyPassDB {
     assertOk(error, 'updateLaneReport');
   }
 
-  public async insertCheckIn(checkIn: ActiveCheckIn): Promise<void> {
+  public async insertCheckIn(checkIn: ActiveCheckIn): Promise<string> {
+    const checkoutToken = crypto.randomBytes(32).toString('hex');
     const { error } = await this.client.from('check_ins').insert({
       id: checkIn.id,
+      checkout_token_hash: hashToken(checkoutToken),
       lane_id: checkIn.laneId,
       lane_name: checkIn.laneName,
       vehicle_type: checkIn.vehicleType,
@@ -536,11 +543,21 @@ export class GullyPassDB {
       expires_at: checkIn.expiresAt,
     });
     assertOk(error, 'insertCheckIn');
+    return checkoutToken;
   }
 
-  public async deleteCheckIn(id: string): Promise<void> {
-    const { error } = await this.client.from('check_ins').delete().eq('id', id);
-    assertOk(error, 'deleteCheckIn');
+  public async checkout(id: string, token: string): Promise<ActiveCheckIn | null> {
+    // Match ownership and expiry in the same statement that releases the spot.
+    const { data, error } = await this.client
+      .from('check_ins')
+      .delete()
+      .eq('id', id)
+      .eq('checkout_token_hash', hashToken(token))
+      .gt('expires_at', Date.now())
+      .select(CHECK_IN_COLUMNS)
+      .maybeSingle();
+    assertOk(error, 'checkout');
+    return data ? rowToCheckIn(data as RawCheckInRow) : null;
   }
 
   public async deleteCheckInsByIds(ids: string[]): Promise<void> {
@@ -553,6 +570,7 @@ export class GullyPassDB {
     const { error } = await this.client.from('system_events').insert({
       id: event.id,
       category: event.category,
+      is_public: true,
       title: event.title,
       detail: event.detail,
       lane_id: event.laneId ?? null,
@@ -740,8 +758,18 @@ export class GullyPassDB {
   }
 
   // -------------------------------------------------------
-  // ADMIN AUTH (env ADMIN_PASSCODE overrides claimed hash)
+  // AUTHENTICATION
   // -------------------------------------------------------
+
+  public async consumeAuthAttempt(bucket: string, limit: number): Promise<number> {
+    const { data, error } = await this.client.rpc('consume_auth_attempt', {
+      p_bucket: hashToken(bucket),
+      p_limit: limit,
+    });
+    assertOk(error, 'consumeAuthAttempt');
+    if (typeof data !== 'number' || data < 0) throw new Error('Invalid rate limit response');
+    return data;
+  }
 
   public async hasClaimedAdminPassword(): Promise<boolean> {
     const { data, error } = await this.client
@@ -756,7 +784,7 @@ export class GullyPassDB {
   public async setupAdminPassword(
     passcode: string
   ): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
-    if (process.env.ADMIN_PASSCODE?.trim()) {
+    if (requiresEnvPasscode() || adminPasscode()) {
       return { ok: false, error: 'Admin passcode is managed via server environment.' };
     }
     if (await this.hasClaimedAdminPassword()) {
@@ -785,7 +813,10 @@ export class GullyPassDB {
   public async verifyAdminPasscode(
     passcode: string
   ): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+    const envPasscode = adminPasscode();
+    if (requiresEnvPasscode() && !envPasscode) {
+      return { ok: false, error: 'Admin sign-in is unavailable.' };
+    }
     let matched = false;
 
     if (envPasscode) {
@@ -820,7 +851,7 @@ export class GullyPassDB {
     const token = crypto.randomBytes(32).toString('hex');
     const now = Date.now();
     const { error } = await this.client.from('admin_sessions').insert({
-      token_hash: hashToken(token),
+      token_hash: adminSessionHash(token),
       created_at: now,
       expires_at: now + SESSION_TTL_MS,
     });
@@ -829,11 +860,11 @@ export class GullyPassDB {
   }
 
   public async isAdminSessionValid(token: string): Promise<boolean> {
-    if (!token) return false;
+    if (!token || (requiresEnvPasscode() && !adminPasscode())) return false;
     const { data, error } = await this.client
       .from('admin_sessions')
       .select('token_hash')
-      .eq('token_hash', hashToken(token))
+      .eq('token_hash', adminSessionHash(token))
       .gt('expires_at', Date.now())
       .maybeSingle();
     assertOk(error, 'isAdminSessionValid');
@@ -845,7 +876,7 @@ export class GullyPassDB {
     const { error } = await this.client
       .from('admin_sessions')
       .delete()
-      .eq('token_hash', hashToken(token));
+      .eq('token_hash', adminSessionHash(token));
     assertOk(error, 'revokeAdminSession');
   }
 
@@ -855,16 +886,18 @@ export class GullyPassDB {
 
   public async purgeExpiredRecords(nowMs: number = Date.now()): Promise<number> {
     const cutoff = nowMs - PARKING_RETENTION_MS;
-    const [recRes, otpRes, capSessRes, admSessRes] = await Promise.all([
+    const [recRes, otpRes, capSessRes, admSessRes, rateRes] = await Promise.all([
       this.client.from('parking_records').delete({ count: 'exact' }).lt('created_at', cutoff),
       this.client.from('otp_challenges').delete().lt('expires_at', nowMs - 60 * 60 * 1000),
       this.client.from('captain_sessions').delete().lt('expires_at', nowMs),
       this.client.from('admin_sessions').delete().lt('expires_at', nowMs),
+      this.client.from('auth_rate_limits').delete().lt('expires_at', new Date(nowMs).toISOString()),
     ]);
     assertOk(recRes.error, 'purgeParkingRecords');
     assertOk(otpRes.error, 'purgeOtpChallenges');
     assertOk(capSessRes.error, 'purgeCaptainSessions');
     assertOk(admSessRes.error, 'purgeAdminSessions');
+    assertOk(rateRes.error, 'purgeAuthRateLimits');
     return Number(recRes.count ?? 0);
   }
 
@@ -1031,7 +1064,7 @@ export class GullyPassDB {
     address: string;
     emergencyContact: string;
     upiOperator: TelecomOperator;
-  }): Promise<CaptainProfile> {
+  }, approvedByAdmin = false): Promise<CaptainProfile> {
     const { count, error: countErr } = await this.client
       .from('captains')
       .select('id', { count: 'exact', head: true });
@@ -1055,8 +1088,9 @@ export class GullyPassDB {
       address: input.address,
       emergency_contact: input.emergencyContact,
       upi_operator: input.upiOperator,
-      is_active: true,
-      availability_status: 'ON_DUTY',
+      is_active: approvedByAdmin,
+      approval_pending: !approvedByAdmin,
+      availability_status: approvedByAdmin ? 'ON_DUTY' : 'OFF_DUTY',
       created_at: createdAt,
     });
     assertOk(error, 'registerCaptain');
@@ -1081,7 +1115,6 @@ export class GullyPassDB {
     const existing = await this.getCaptainById(id);
     if (!existing) return null;
 
-    const nextActive = patch.isActive !== undefined ? patch.isActive : existing.isActive;
     const { error } = await this.client
       .from('captains')
       .update({
@@ -1093,13 +1126,15 @@ export class GullyPassDB {
         address: patch.address ?? existing.address,
         emergency_contact: patch.emergencyContact ?? existing.emergencyContact,
         upi_operator: patch.upiOperator ?? existing.upiOperator,
-        is_active: nextActive,
+        // An availability update must never write back a stale activation decision.
+        is_active: patch.isActive,
+        approval_pending: patch.isActive ? false : undefined,
         availability_status: patch.availabilityStatus ?? existing.availabilityStatus,
       })
       .eq('id', id);
     assertOk(error, 'updateCaptain');
 
-    if (!nextActive) {
+    if (patch.isActive === false) {
       const { error: sessErr } = await this.client
         .from('captain_sessions')
         .delete()
@@ -1112,7 +1147,7 @@ export class GullyPassDB {
 
   public async createOtpChallenge(
     mobile: string
-  ): Promise<{ ok: true; otp: string; expiresAt: number } | { ok: false; error: string; retryAfterSec?: number }> {
+  ): Promise<{ ok: true; id: string; otp: string; expiresAt: number } | { ok: false; error: string; retryAfterSec?: number }> {
     const now = Date.now();
     const { data: recent, error: recentErr } = await this.client
       .from('otp_challenges')
@@ -1158,7 +1193,12 @@ export class GullyPassDB {
       created_at: now,
     });
     assertOk(insErr, 'insertOtpChallenge');
-    return { ok: true, otp, expiresAt };
+    return { ok: true, id, otp, expiresAt };
+  }
+
+  public async invalidateOtpChallenge(id: string): Promise<void> {
+    const { error } = await this.client.from('otp_challenges').update({ consumed: true }).eq('id', id);
+    assertOk(error, 'invalidateOtpChallenge');
   }
 
   public async verifyOtpAndCreateSession(
@@ -1202,7 +1242,8 @@ export class GullyPassDB {
       await this.client
         .from('otp_challenges')
         .update({ attempts: nextAttempts, consumed: nextAttempts >= OTP_MAX_ATTEMPTS })
-        .eq('id', challenge.id);
+        .eq('id', challenge.id)
+        .eq('consumed', false);
       const remaining = Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts);
       return {
         ok: false,
@@ -1218,11 +1259,23 @@ export class GullyPassDB {
     if (!captain) {
       return { ok: false, status: 404, error: 'Captain registration not found.' };
     }
+    if (captain.approvalPending) {
+      return { ok: false, status: 403, error: 'Waiting for admin approval.' };
+    }
     if (!captain.isActive) {
       return { ok: false, status: 403, error: 'This Captain account has been deactivated by Admin.' };
     }
 
-    await this.client.from('otp_challenges').update({ consumed: true }).eq('id', challenge.id);
+    const consumed = await this.client
+      .from('otp_challenges')
+      .update({ consumed: true })
+      .eq('id', challenge.id)
+      .eq('consumed', false)
+      .gt('expires_at', Date.now())
+      .select('id')
+      .maybeSingle();
+    assertOk(consumed.error, 'consumeOtp');
+    if (!consumed.data) return { ok: false, status: 400, error: 'Request a new OTP.' };
     const { token, expiresAt } = await this.createSessionForCaptain(captain);
     return { ok: true, token, captain: (await this.getCaptainById(captain.id))!, expiresAt };
   }
@@ -1230,6 +1283,7 @@ export class GullyPassDB {
   public async createSessionForCaptain(
     captain: CaptainProfile
   ): Promise<{ token: string; expiresAt: number }> {
+    if (!captain.isActive || captain.approvalPending) throw new Error('Captain approval required.');
     const now = Date.now();
     const { error: updErr } = await this.client
       .from('captains')
@@ -1265,6 +1319,7 @@ export class GullyPassDB {
       .select('*')
       .eq('id', (session as { captain_id: string }).captain_id)
       .eq('is_active', true)
+      .eq('approval_pending', false)
       .maybeSingle();
     assertOk(capErr, 'getCaptainForSession');
     return cap ? rowToCaptainProfile(cap as RawCaptainRow) : null;

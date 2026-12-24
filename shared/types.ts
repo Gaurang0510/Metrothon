@@ -64,6 +64,9 @@ export interface RewardClaim {
   claimedAt: number;
 }
 
+export type PublicRewardClaim = Pick<RewardClaim, 'id' | 'operator' | 'amount' | 'claimedAt'>;
+export type PublicCheckIn = Omit<ActiveCheckIn, 'driverLabel'>;
+
 export interface PersistedStore {
   lanes: SeedLane[];
   checkIns: ActiveCheckIn[];
@@ -104,17 +107,18 @@ export interface DashboardKPIs {
 
 export interface ServerStateSnapshot {
   serverTime: number;
+  captainOtpMode: 'sms_gateway' | 'preview' | null;
   calendarParity: ParityDay;
   parityOverride: ParityOverride;
   effectiveParity: ParityDay;
   lanes: ComputedLane[];
-  checkIns: ActiveCheckIn[];
+  checkIns: PublicCheckIn[];
   events: SystemEvent[];
   kpis: DashboardKPIs;
   weeklyUpdateCount: number;
   weeklyTarget: number;
   rewardAmount: number;
-  claims: RewardClaim[];
+  claims: PublicRewardClaim[];
 }
 
 export interface WhatsAppRequest {
@@ -171,6 +175,7 @@ export interface CaptainProfile {
   emergencyContact: string;
   upiOperator: TelecomOperator;
   isActive: boolean;
+  approvalPending: boolean;
   availabilityStatus: CaptainAvailability;
   approvalsCount?: number;
   rejectionsCount?: number;

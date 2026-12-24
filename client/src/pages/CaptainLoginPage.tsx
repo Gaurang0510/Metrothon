@@ -24,20 +24,20 @@ function mapFirebasePhoneError(err: unknown): string {
   const code = (err as { code?: string })?.code ?? '';
   switch (code) {
     case 'auth/operation-not-allowed':
-      return `Phone Sign-In is not enabled yet in Firebase Console (${firebaseProjectId}). Enable Authentication → Sign-in method → Phone, or switch to Preview OTP (Demo) below.`;
+      return `Phone Sign-In is not enabled yet in Firebase Console (${firebaseProjectId}). Enable Authentication → Sign-in method → Phone.`;
     case 'auth/unauthorized-domain':
-      return `This domain is not allowlisted in Firebase Console (${firebaseProjectId}) → Authentication → Settings → Authorized domains. Add the app URL, or switch to Preview OTP (Demo) below.`;
+      return `This domain is not allowlisted in Firebase Console (${firebaseProjectId}) → Authentication → Settings → Authorized domains. Add the app URL.`;
     case 'auth/captcha-check-failed':
     case 'auth/invalid-app-credential':
-      return 'reCAPTCHA verification failed in this browser frame. Try again or switch to Preview OTP (Demo).';
+      return 'reCAPTCHA verification failed in this browser frame. Try again.';
     case 'auth/too-many-requests':
-      return 'Too many SMS attempts. Wait a minute or switch to Preview OTP (Demo).';
+      return 'Too many SMS attempts. Wait a minute and try again.';
     case 'auth/invalid-verification-code':
       return 'Invalid 6-digit OTP code. Please check the SMS and try again.';
     case 'auth/code-expired':
       return 'This OTP has expired. Request a new code.';
     case 'auth/quota-exceeded':
-      return 'Firebase SMS quota exceeded for today. Use Firebase test phone numbers or Preview OTP (Demo).';
+      return 'Firebase SMS quota exceeded for today.';
     default:
       return err instanceof Error ? err.message : 'Unable to send Firebase SMS OTP.';
   }
@@ -59,7 +59,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
   const recaptchaContainerId = `firebase-recaptcha-${reactId}`;
 
   const [tab, setTab] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
-  const [authMode, setAuthMode] = useState<'FIREBASE' | 'PREVIEW'>('FIREBASE');
+  const [authMode, setAuthMode] = useState<'FIREBASE' | 'SERVER'>('FIREBASE');
 
   // OTP Login state
   const [mobile, setMobile] = useState('');
@@ -126,7 +126,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
   const formatMmSs = (sec: number) =>
     `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
-  const handleSwitchMode = (mode: 'FIREBASE' | 'PREVIEW') => {
+  const handleSwitchMode = (mode: 'FIREBASE' | 'SERVER') => {
     clearRecaptcha();
     confirmationRef.current = null;
     setAuthMode(mode);
@@ -148,6 +148,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
     setLoginBusy(true);
     setLoginError('');
     setLoginNotice('');
+    setPreviewOtp(null);
     setNotRegisteredFlag(false);
 
     if (authMode === 'FIREBASE') {
@@ -166,7 +167,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
       }
       if (!check.active) {
         setLoginBusy(false);
-        setLoginError('This Captain account has been deactivated by Admin.');
+        setLoginError(check.approvalPending ? t('captainLogin.pending') : 'This Captain account has been deactivated by Admin.');
         return;
       }
 
@@ -193,7 +194,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
       return;
     }
 
-    // Legacy Preview / SMS Gateway OTP mode
+    // Server SMS gateway or explicitly enabled demo preview
     const res = await sendCaptainOtp(cleaned);
     setLoginBusy(false);
 
@@ -299,7 +300,8 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
     setOtpStep('PHONE');
     setNotRegisteredFlag(false);
     setLoginError('');
-    setLoginNotice('Registered successfully! Tap Send OTP to sign in.');
+    setPreviewOtp(null);
+    setLoginNotice(t('captainLogin.pending'));
   };
 
   const jumpToRegisterWithPhone = () => {
@@ -373,8 +375,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
           </button>
         </div>
 
-        {/* OTP Provider Selector (Firebase Phone Auth vs Demo Preview OTP) */}
-        {tab === 'LOGIN' && (
+        {tab === 'LOGIN' && state?.captainOtpMode && (
           <div className="flex flex-col gap-1.5">
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -391,15 +392,15 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
               </button>
               <button
                 type="button"
-                onClick={() => handleSwitchMode('PREVIEW')}
+                onClick={() => handleSwitchMode('SERVER')}
                 className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-sm border text-label-sm transition-colors ${
-                  authMode === 'PREVIEW'
+                  authMode === 'SERVER'
                     ? 'bg-status-legal-container border-status-legal text-on-status-legal-container'
                     : 'bg-light-surface-container-low border-light-outline-variant text-light-on-surface-variant'
                 }`}
               >
                 <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{t('captainLogin.previewMode')}</span>
+                <span>{state.captainOtpMode === 'preview' ? t('captainLogin.previewMode') : t('captainLogin.gatewayMode')}</span>
               </button>
             </div>
             {authMode === 'FIREBASE' && (
@@ -472,33 +473,35 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
               <span>{loginBusy ? t('captainLogin.sending') : t('captainLogin.sendOtp')}</span>
             </button>
 
-            <div className="border-t border-light-outline-variant/60 pt-3 text-label-sm text-light-on-surface-variant flex flex-col gap-1">
-              <span>{t('captainLogin.demoHint')}</span>
-              <div className="flex flex-wrap gap-2 mt-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobile('9822100001');
-                    setLoginError('');
-                    setNotRegisteredFlag(false);
-                  }}
-                  className="font-mono px-2 py-1 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container"
-                >
-                  9822100001 · Sitabuldi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobile('9822100002');
-                    setLoginError('');
-                    setNotRegisteredFlag(false);
-                  }}
-                  className="font-mono px-2 py-1 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container"
-                >
-                  9822100002 · Dharampeth
-                </button>
+            {state?.captainOtpMode === 'preview' && (
+              <div className="border-t border-light-outline-variant/60 pt-3 text-label-sm text-light-on-surface-variant flex flex-col gap-1">
+                <span>{t('captainLogin.demoHint')}</span>
+                <div className="flex flex-wrap gap-2 mt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobile('9822100001');
+                      setLoginError('');
+                      setNotRegisteredFlag(false);
+                    }}
+                    className="font-mono px-2 py-1 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container"
+                  >
+                    9822100001 · Sitabuldi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobile('9822100002');
+                      setLoginError('');
+                      setNotRegisteredFlag(false);
+                    }}
+                    className="font-mono px-2 py-1 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container"
+                  >
+                    9822100002 · Dharampeth
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </form>
         )}
 
@@ -530,7 +533,7 @@ export function CaptainLoginPage({ compact = false, onAuthenticated }: CaptainLo
               </p>
             </div>
 
-            {previewOtp && authMode === 'PREVIEW' && (
+            {previewOtp && state?.captainOtpMode === 'preview' && authMode === 'SERVER' && (
               <div className="bg-status-legal-container text-on-status-legal-container border border-status-legal/20 rounded-md px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <div className="text-label-sm">
                   <p>{t('captainLogin.previewSms')}</p>
