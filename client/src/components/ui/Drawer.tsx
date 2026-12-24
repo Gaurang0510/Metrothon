@@ -41,8 +41,8 @@ export function Drawer({
 
   return (
     <div
-      className={`fixed inset-0 z-[680] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex items-end ${
-        isBottom ? 'justify-center' : 'md:items-stretch md:justify-end'
+      className={`fixed inset-0 z-[680] bg-[var(--pe-modal-overlay)] backdrop-blur-md flex ${
+        isBottom ? 'items-end sm:items-center justify-center p-0 sm:p-4' : 'items-end md:items-stretch md:justify-end'
       }`}
       role="dialog"
       aria-modal="true"
@@ -53,12 +53,12 @@ export function Drawer({
         onClick={(e) => e.stopPropagation()}
         className={`glass-strong flex flex-col overflow-hidden animate-fade-up ${
           isBottom
-            ? 'w-full md:max-w-2xl max-h-[88vh] rounded-t-[28px] border-t'
+            ? 'w-full sm:max-w-lg max-h-[85vh] rounded-t-[28px] sm:rounded-[26px] border-t sm:border shadow-[0_24px_60px_rgba(0,0,0,0.28)]'
             : 'w-full max-h-[90vh] rounded-t-[28px] md:rounded-t-none md:rounded-l-[28px] md:h-full md:max-h-screen md:w-[440px] md:border-l'
         }`}
       >
         {/* Drag handle indicator (mobile / bottom sheet) */}
-        <div className={`flex justify-center pt-2.5 pb-1 ${isBottom ? '' : 'md:hidden'}`}>
+        <div className={`flex justify-center pt-2.5 pb-1 ${isBottom ? 'sm:hidden' : 'md:hidden'}`}>
           <span className="w-10 h-1 rounded-full bg-[var(--pe-border-strong)]" aria-hidden="true" />
         </div>
 

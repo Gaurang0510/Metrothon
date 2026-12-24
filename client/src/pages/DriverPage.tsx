@@ -1152,18 +1152,20 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 )}
               </div>
 
-              <button
-                type="button"
-                disabled={!detailLane.isLegalToday || detailLane.status === 'RED' || dFree <= 0}
-                onClick={async () => {
-                  await handleMapCheckIn(detailLane, vehicleType);
-                  setDetailLane(null);
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-full glass-pill text-label-md font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40"
-              >
-                <CheckCircle2 className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
-                <span>{t('driver.parkedHere')} (60 min auto-release)</span>
-              </button>
+              {detailLane.feeType === 'free' && (
+                <button
+                  type="button"
+                  disabled={!detailLane.isLegalToday || detailLane.status === 'RED' || dFree <= 0}
+                  onClick={async () => {
+                    await handleMapCheckIn(detailLane, vehicleType);
+                    setDetailLane(null);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-full glass-pill text-label-md font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] disabled:opacity-40"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                  <span>{t('driver.parkedHere')} (60 min auto-release)</span>
+                </button>
+              )}
             </div>
           );
         })()}
