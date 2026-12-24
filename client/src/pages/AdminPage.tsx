@@ -1,39 +1,42 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
+  Check,
   KeyRound,
   Lock,
   LogOut,
-  MessageCircle,
+  MapPin,
   Pencil,
   Plus,
-  RotateCcw,
+  RefreshCw,
   Search,
-  Send,
   ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
 import type {
   AreaId,
+  AuditActorRole,
   AuditLogEntry,
   BookingStatus,
   BookingSummary,
   CaptainAvailability,
   CaptainProfile,
   CaptainShift,
+  EventCategory,
   FeeType,
   ParityOverride,
   ParkingRecord,
+  SystemEvent,
   TelecomOperator,
-  VehicleType,
-  WhatsAppResponse,
 } from '../../../shared/types';
-import { AREA_CENTERS } from '../../../shared/types';
 import { useGullyPass } from '../context/GullyPassContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { useI18n } from '../i18n';
 import { getAreaLabel, getLaneName } from '../i18n/locations';
+import { formatReportAge } from '../lib/formatAge';
 import { NagpurMap } from '../components/NagpurMap';
+import { AddLaneModal } from '../components/AddLaneModal';
 import { AdminLanePhotoPanel } from '../components/AdminLanePhotoPanel';
 import { AdminPrintableQrs } from '../components/AdminPrintableQrs';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
@@ -87,9 +90,79 @@ function formatRecordDate(ts: number): string {
   }
 }
 
+function isSeedEvent(evt: SystemEvent): boolean {
+  return evt.id.startsWith('evt-seed-');
+}
+
+function getEventMeta(category: EventCategory): { label: string; badgeClass: string; group: 'REPORT' | 'ACTIVITY' } {
+  switch (category) {
+    case 'REPORT':
+      return {
+        label: 'Captain Report',
+        badgeClass: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/25',
+        group: 'REPORT',
+      };
+    case 'CHECKIN':
+      return {
+        label: 'Check-in',
+        badgeClass: 'bg-sky-500/15 text-sky-800 dark:text-sky-200 border border-sky-500/25',
+        group: 'ACTIVITY',
+      };
+    case 'CHECKOUT':
+      return {
+        label: 'Check-out',
+        badgeClass: 'bg-teal-500/15 text-teal-800 dark:text-teal-200 border border-teal-500/25',
+        group: 'ACTIVITY',
+      };
+    case 'AUTO_EXPIRE':
+      return {
+        label: 'Auto-expire',
+        badgeClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/25',
+        group: 'ACTIVITY',
+      };
+    default:
+      return {
+        label: category,
+        badgeClass: 'bg-slate-500/15 text-slate-700 dark:text-slate-200 border border-slate-500/25',
+        group: 'ACTIVITY',
+      };
+  }
+}
+
+function getActorBadgeClass(role: AuditActorRole): string {
+  switch (role) {
+    case 'ADMIN':
+      return 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)]';
+    case 'CAPTAIN':
+      return 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/25';
+    case 'DRIVER':
+      return 'bg-sky-500/15 text-sky-800 dark:text-sky-200 border border-sky-500/25';
+    default:
+      return 'bg-slate-500/15 text-slate-700 dark:text-slate-200 border border-slate-500/25';
+  }
+}
+
+function formatAuditAction(action: string): string {
+  return action
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+const pillGroupClass =
+  'inline-flex flex-nowrap overflow-x-auto no-scrollbar items-center p-1 rounded-full border border-[var(--pe-border-strong)] bg-[var(--pe-surface)]/80 gap-1 max-w-full';
+
+const pillBtnClass = (active: boolean) =>
+  `inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm whitespace-nowrap transition-colors ${
+    active
+      ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] font-semibold shadow-sm'
+      : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)] font-medium'
+  }`;
+
 export function AdminPage({ compact = false }: { compact?: boolean }) {
   const {
     state,
+    connected,
     adminAuth,
     demoConfig,
     setupAdmin,
@@ -97,10 +170,9 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
     loginDemoAdmin,
     logoutAdmin,
     setParityOverride,
+    createAdminLane,
     updateAdminLaneFee,
     checkIn,
-    resetDemo,
-    sendWhatsAppMock,
     fetchCaptains,
     addAdminCaptain,
     updateAdminCaptain,
@@ -121,11 +193,21 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
 
   // Dashboard state
   const [focusLaneId, setFocusLaneId] = useState<string | null>(null);
-  const [waArea, setWaArea] = useState<AreaId>('Sitabuldi');
-  const [waVehicle, setWaVehicle] = useState<VehicleType>('2W');
-  const [waMessage, setWaMessage] = useState('PARK');
-  const [waResponse, setWaResponse] = useState<WhatsAppResponse | null>(null);
-  const [waBusy, setWaBusy] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [logMode, setLogMode] = useState<'LIVE' | 'AUDIT'>('LIVE');
+  const [logFilter, setLogFilter] = useState<'ALL' | 'REPORT' | 'ACTIVITY'>('ALL');
+  const [liveOnlyReal, setLiveOnlyReal] = useState(false);
+  const [logRefreshing, setLogRefreshing] = useState(false);
+
+  // Side lanes filters
+  const [laneSearch, setLaneSearch] = useState('');
+  const [laneAreaFilter, setLaneAreaFilter] = useState<'ALL' | AreaId>('ALL');
+  const [laneFeeFilter, setLaneFeeFilter] = useState<'ALL' | FeeType | 'UNVERIFIED'>('ALL');
+  const [addLaneOpen, setAddLaneOpen] = useState(false);
+
+  // Audit tab filters
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditRoleFilter, setAuditRoleFilter] = useState<'ALL' | AuditActorRole>('ALL');
 
   const [dataTab, setDataTab] = useState<'LANES' | 'CAPTAINS' | 'BOOKINGS' | 'RECORDS' | 'AUDIT'>(
     'LANES'
@@ -168,7 +250,6 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
 
   // Booking filter & confirmation dialogs
   const [bookingStatusFilter, setBookingStatusFilter] = useState<'ALL' | BookingStatus>('ALL');
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [activationError, setActivationError] = useState('');
   const [deactivateTarget, setDeactivateTarget] = useState<CaptainProfile | null>(null);
 
@@ -203,6 +284,85 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
     if (!adminAuth.authenticated || compact) return;
     refreshAdminData();
   }, [adminAuth.authenticated, compact, refreshAdminData, state?.events[0]?.id]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const handleManualLogRefresh = async () => {
+    setLogRefreshing(true);
+    await refreshAdminData();
+    setNowTick(Date.now());
+    setLogRefreshing(false);
+  };
+
+  const seedEventsCount = useMemo(() => {
+    if (!state) return 0;
+    return state.events.filter((e) => isSeedEvent(e)).length;
+  }, [state]);
+
+  const visibleLiveEvents = useMemo(() => {
+    if (!state) return [];
+    return state.events.filter((evt) => {
+      if (evt.category === 'WHATSAPP' || evt.category === 'PARITY' || evt.category === 'RESET') {
+        return false;
+      }
+      if (liveOnlyReal && isSeedEvent(evt)) return false;
+      if (logFilter !== 'ALL' && getEventMeta(evt.category).group !== logFilter) return false;
+      return true;
+    });
+  }, [state, liveOnlyReal, logFilter]);
+
+  const filteredLanes = useMemo(() => {
+    if (!state) return [];
+    const q = laneSearch.trim().toLowerCase();
+    return state.lanes.filter((lane) => {
+      if (laneAreaFilter !== 'ALL' && lane.area !== laneAreaFilter) return false;
+      if (laneFeeFilter === 'UNVERIFIED' && lane.feeVerified) return false;
+      if (
+        laneFeeFilter !== 'ALL' &&
+        laneFeeFilter !== 'UNVERIFIED' &&
+        lane.feeType !== laneFeeFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        lane.name.toLowerCase().includes(q) ||
+        lane.area.toLowerCase().includes(q) ||
+        lane.landmark.toLowerCase().includes(q) ||
+        (lane.feeNote ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [state, laneSearch, laneAreaFilter, laneFeeFilter]);
+
+  const dirtyFeeCount = useMemo(() => {
+    if (!state) return 0;
+    return state.lanes.filter((lane) => {
+      const draft = feeDrafts[lane.id];
+      if (!draft) return false;
+      return (
+        draft.feeType !== lane.feeType ||
+        draft.feeNote.trim() !== (lane.feeNote ?? '').trim() ||
+        draft.feeVerified !== lane.feeVerified
+      );
+    }).length;
+  }, [state, feeDrafts]);
+
+  const filteredAuditLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    return auditLogs.filter((log) => {
+      if (auditRoleFilter !== 'ALL' && log.actorRole !== auditRoleFilter) return false;
+      if (!q) return true;
+      return (
+        log.action.toLowerCase().includes(q) ||
+        (log.actorName ?? '').toLowerCase().includes(q) ||
+        (log.targetId ?? '').toLowerCase().includes(q) ||
+        (log.details ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [auditLogs, auditRoleFilter, auditSearch]);
 
   const filteredCaptains = useMemo(() => {
     const q = capSearch.trim().toLowerCase();
@@ -338,20 +498,6 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
 
   const handleParity = (override: ParityOverride) => {
     setParityOverride(override);
-  };
-
-  const handleTestWhatsApp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setWaBusy(true);
-    const [lat, lng] = AREA_CENTERS[waArea].center;
-    const resp = await sendWhatsAppMock({
-      message: waMessage,
-      lat,
-      lng,
-      vehicleType: waVehicle,
-    });
-    setWaResponse(resp);
-    setWaBusy(false);
   };
 
   if (adminAuth.envManaged && !adminAuth.configured) {
@@ -575,7 +721,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div
-            className="flex items-center p-0.5 rounded-sm bg-light-surface-container-low border border-light-outline-variant"
+            className={pillGroupClass}
             role="group"
             aria-label="Global Odd Even override"
           >
@@ -586,11 +732,8 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                   key={mode}
                   type="button"
                   onClick={() => handleParity(mode)}
-                  className={`px-3 py-1.5 rounded-sm text-label-sm whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-status-legal text-on-status-legal'
-                      : 'text-light-on-surface-variant hover:text-light-on-surface'
-                  }`}
+                  aria-pressed={active}
+                  className={pillBtnClass(active) + ' py-1.5 px-3.5 text-xs sm:text-sm'}
                 >
                   {mode === 'AUTO' ? `Auto (${state.calendarParity})` : `${mode} DAY`}
                 </button>
@@ -599,24 +742,14 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
           </div>
 
           {!compact && (
-            <>
-              <button
-                type="button"
-                onClick={() => openTour('admin')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#e5eae7] text-label-sm font-semibold text-[#172b2a] hover:bg-[#f2f6f3] transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#087f5b]" aria-hidden="true" />
-                <span>Guide</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setResetConfirmOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#e5eae7] text-label-sm font-semibold text-[#172b2a] hover:bg-[#f2f6f3] transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('admin.resetDemo')}</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => openTour('admin')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#e5eae7] text-label-sm font-semibold text-[#172b2a] hover:bg-[#f2f6f3] transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#087f5b]" aria-hidden="true" />
+              <span>Guide</span>
+            </button>
           )}
 
           <button
@@ -717,249 +850,617 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
 
         <section
           className={`${
-            compact ? 'w-full' : 'lg:col-span-4 w-full'
-          } bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-4 flex flex-col gap-3`}
+            compact ? 'w-full' : 'lg:col-span-4 w-full lg:h-[480px]'
+          } bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-4 flex flex-col gap-3`}
           aria-label={t('admin.liveLog')}
         >
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-light-outline-variant/60">
-            <h2 className="text-title-md text-light-on-surface">{t('admin.liveLog')}</h2>
-            <span className="text-label-sm text-light-on-surface-variant tabular-nums">
-              {state.events.length}
-            </span>
+          {/* Header */}
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-light-outline-variant/60">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  connected ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'
+                }`}
+                aria-hidden="true"
+              />
+              <h2 className="text-title-md text-light-on-surface truncate">
+                {logMode === 'LIVE' ? t('admin.liveLog') : t('admin.tabAudit')}
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!compact && (
+                <div
+                  className="inline-flex items-center p-0.5 rounded-full border border-[var(--pe-border-strong)] bg-[var(--pe-surface)]/80"
+                  role="group"
+                  aria-label="Event log source"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={logMode === 'LIVE'}
+                    onClick={() => setLogMode('LIVE')}
+                    className={`px-2.5 py-1 rounded-full text-xs transition-colors ${
+                      logMode === 'LIVE'
+                        ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] font-semibold'
+                        : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)] font-medium'
+                    }`}
+                  >
+                    Live ({visibleLiveEvents.length})
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={logMode === 'AUDIT'}
+                    onClick={() => setLogMode('AUDIT')}
+                    className={`px-2.5 py-1 rounded-full text-xs transition-colors ${
+                      logMode === 'AUDIT'
+                        ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] font-semibold'
+                        : 'text-[var(--pe-ink-muted)] hover:text-[var(--pe-ink)] font-medium'
+                    }`}
+                  >
+                    Audit ({auditLogs.length})
+                  </button>
+                </div>
+              )}
+
+              {!compact && (
+                <button
+                  type="button"
+                  onClick={handleManualLogRefresh}
+                  aria-label="Refresh event logs"
+                  title="Refresh event logs"
+                  className="p-1.5 rounded-full border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${logRefreshing ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Smart Filter Chips (Live mode) */}
+          {logMode === 'LIVE' && (
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap items-center gap-1">
+                {([
+                  { id: 'ALL', label: 'All' },
+                  { id: 'REPORT', label: 'Reports' },
+                  { id: 'ACTIVITY', label: 'Activity' },
+                ] as const).map((chip) => {
+                  const active = logFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setLogFilter(chip.id)}
+                      className={`px-2.5 py-1 rounded-full text-xs transition-colors border ${
+                        active
+                          ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] border-transparent font-semibold'
+                          : 'border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {seedEventsCount > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={liveOnlyReal}
+                  onClick={() => setLiveOnlyReal((v) => !v)}
+                  className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
+                    liveOnlyReal
+                      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border-emerald-500/35 font-semibold'
+                      : 'border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface'
+                  }`}
+                  title="Hide seeded baseline events and show only real live events"
+                >
+                  {liveOnlyReal ? 'Real only' : `Hide seed (${seedEventsCount})`}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Event Stream */}
           <div
-            className={`divide-y divide-light-outline-variant/40 overflow-y-auto ${
-              compact ? 'max-h-52' : 'max-h-[410px]'
+            className={`divide-y divide-light-outline-variant/40 overflow-y-auto pr-1 flex-1 min-h-0 ${
+              compact ? 'max-h-56' : ''
             }`}
           >
-            {state.events.slice(0, 20).map((evt) => (
-              <div key={evt.id} className="py-2.5 flex flex-col gap-0.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-label-sm text-light-secondary">{evt.category}</span>
-                  <span className="font-mono text-[11px] text-light-on-surface-variant tabular-nums">
-                    {formatEventTime(evt.timestamp)}
-                  </span>
+            {logMode === 'LIVE' ? (
+              visibleLiveEvents.length === 0 ? (
+                <div className="py-10 flex flex-col items-center justify-center text-center gap-2 text-light-on-surface-variant">
+                  <Activity className="w-5 h-5 opacity-60" aria-hidden="true" />
+                  <p className="text-sm font-medium text-light-on-surface">
+                    {liveOnlyReal ? 'No real live events yet' : 'No events match this filter'}
+                  </p>
+                  <p className="text-xs max-w-[230px]">
+                    {liveOnlyReal
+                      ? 'Check-ins and captain reports will appear here in real time.'
+                      : 'Try switching back to All to inspect the latest live feed.'}
+                  </p>
+                  {(liveOnlyReal || logFilter !== 'ALL') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveOnlyReal(false);
+                        setLogFilter('ALL');
+                      }}
+                      className="mt-1 px-3 py-1 rounded-full border border-[var(--pe-border-strong)] text-xs font-semibold text-light-on-surface hover:bg-light-surface-container-low"
+                    >
+                      Show all events
+                    </button>
+                  )}
                 </div>
-                <p className="text-body-md text-light-on-surface leading-snug">{evt.title}</p>
-                <p className="text-label-sm text-light-on-surface-variant">{evt.detail}</p>
+              ) : (
+                visibleLiveEvents.slice(0, 35).map((evt) => {
+                  const meta = getEventMeta(evt.category);
+                  const seeded = isSeedEvent(evt);
+                  const minsAgo = Math.max(0, (nowTick - evt.timestamp) / 60000);
+                  const isFocused = Boolean(evt.laneId && focusLaneId === evt.laneId);
+                  return (
+                    <button
+                      key={evt.id}
+                      type="button"
+                      onClick={() => {
+                        if (evt.laneId) setFocusLaneId(evt.laneId);
+                      }}
+                      disabled={!evt.laneId}
+                      className={`w-full text-left py-2.5 px-2 -mx-2 rounded-xl flex flex-col gap-1 transition-colors ${
+                        evt.laneId
+                          ? isFocused
+                            ? 'bg-emerald-500/10'
+                            : 'hover:bg-light-surface-container-low/80 cursor-pointer'
+                          : 'cursor-default'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${meta.badgeClass}`}>
+                            {meta.label}
+                          </span>
+                          {seeded && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-800 dark:text-amber-200 border border-amber-500/20">
+                              Seed
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className="font-mono text-[11px] text-light-on-surface-variant tabular-nums shrink-0"
+                          title={formatRecordDate(evt.timestamp)}
+                        >
+                          {formatReportAge(minsAgo, t)} · {formatEventTime(evt.timestamp)}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-light-on-surface leading-snug">
+                        {evt.title}
+                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs text-light-on-surface-variant truncate">{evt.detail}</p>
+                        {evt.laneId && (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 shrink-0">
+                            <MapPin className="w-3 h-3" aria-hidden="true" />
+                            Map
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )
+            ) : auditLogs.length === 0 ? (
+              <div className="py-10 flex flex-col items-center justify-center text-center gap-2 text-light-on-surface-variant">
+                <ShieldCheck className="w-5 h-5 opacity-60" aria-hidden="true" />
+                <p className="text-sm font-medium text-light-on-surface">No persisted audit logs yet</p>
+                <p className="text-xs max-w-[230px]">
+                  Real admin, captain, and driver actions stored in the database appear here.
+                </p>
               </div>
-            ))}
+            ) : (
+              auditLogs.slice(0, 35).map((log) => {
+                const minsAgo = Math.max(0, (nowTick - log.createdAt) / 60000);
+                return (
+                  <div key={log.id} className="py-2.5 flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${getActorBadgeClass(
+                          log.actorRole
+                        )}`}
+                      >
+                        {log.actorRole}
+                        {log.actorName ? ` · ${log.actorName}` : ''}
+                      </span>
+                      <span
+                        className="font-mono text-[11px] text-light-on-surface-variant tabular-nums shrink-0"
+                        title={formatRecordDate(log.createdAt)}
+                      >
+                        {formatReportAge(minsAgo, t)} · {formatEventTime(log.createdAt)}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-light-on-surface leading-snug">
+                      {formatAuditAction(log.action)}
+                    </p>
+                    <p className="text-xs text-light-on-surface-variant break-words">
+                      {log.targetId ? `${log.targetId} · ` : ''}
+                      {log.details || 'Recorded in audit trail'}
+                    </p>
+                  </div>
+                );
+              })
+            )}
           </div>
         </section>
       </div>
 
-      {/* Management Tables + WhatsApp Webhook Tester */}
+      {/* Full-Width Management Tables */}
       {!compact && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <section className="lg:col-span-9 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-3 overflow-x-auto">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center p-1 rounded-full glass-inset gap-0.5 max-w-full">
-                <button
-                  type="button"
-                  onClick={() => setDataTab('LANES')}
-                  className={`px-3 py-1 rounded-sm text-label-sm whitespace-nowrap ${
-                    dataTab === 'LANES'
-                      ? 'bg-light-surface-container-lowest text-light-on-surface shadow-xs'
-                      : 'text-light-on-surface-variant hover:text-light-on-surface'
-                  }`}
-                >
-                  {t('admin.tabLanes')} ({state.lanes.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDataTab('CAPTAINS')}
-                  className={`px-3 py-1 rounded-sm text-label-sm whitespace-nowrap ${
-                    dataTab === 'CAPTAINS'
-                      ? 'bg-light-surface-container-lowest text-light-on-surface shadow-xs'
-                      : 'text-light-on-surface-variant hover:text-light-on-surface'
-                  }`}
-                >
-                  {t('admin.tabCaptains')} ({captains.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDataTab('BOOKINGS')}
-                  className={`px-3 py-1 rounded-sm text-label-sm whitespace-nowrap ${
-                    dataTab === 'BOOKINGS'
-                      ? 'bg-light-surface-container-lowest text-light-on-surface shadow-xs'
-                      : 'text-light-on-surface-variant hover:text-light-on-surface'
-                  }`}
-                >
-                  {t('admin.tabBookings')} ({bookings.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDataTab('RECORDS')}
-                  className={`px-3 py-1 rounded-sm text-label-sm whitespace-nowrap ${
-                    dataTab === 'RECORDS'
-                      ? 'bg-light-surface-container-lowest text-light-on-surface shadow-xs'
-                      : 'text-light-on-surface-variant hover:text-light-on-surface'
-                  }`}
-                >
-                  {t('admin.tabRecords')} ({records.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDataTab('AUDIT')}
-                  className={`px-3 py-1 rounded-sm text-label-sm whitespace-nowrap ${
-                    dataTab === 'AUDIT'
-                      ? 'bg-light-surface-container-lowest text-light-on-surface shadow-xs'
-                      : 'text-light-on-surface-variant hover:text-light-on-surface'
-                  }`}
-                >
-                  {t('admin.tabAudit')} ({auditLogs.length})
-                </button>
-              </div>
+        <section className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-4 sm:p-6 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className={pillGroupClass} role="tablist" aria-label="Admin management sections">
+              {(
+                [
+                  { id: 'LANES', label: t('admin.tabLanes'), count: state.lanes.length },
+                  { id: 'CAPTAINS', label: t('admin.tabCaptains'), count: captains.length },
+                  { id: 'BOOKINGS', label: t('admin.tabBookings'), count: bookings.length },
+                  { id: 'RECORDS', label: t('admin.tabRecords'), count: records.length },
+                  { id: 'AUDIT', label: t('admin.tabAudit'), count: auditLogs.length },
+                ] as const
+              ).map((tab) => {
+                const active = dataTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setDataTab(tab.id)}
+                    className={pillBtnClass(active)}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`text-xs tabular-nums ${
+                        active ? 'opacity-85' : 'text-[var(--pe-ink-muted)] opacity-80'
+                      }`}
+                    >
+                      ({tab.count})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-              <span className="inline-flex items-center gap-1 text-label-sm text-light-on-surface-variant">
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+            <div className="flex flex-wrap items-center gap-2.5">
+              {dataTab === 'LANES' && dirtyFeeCount > 0 && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs font-semibold tabular-nums">
+                  {dirtyFeeCount} unsaved {dirtyFeeCount === 1 ? 'change' : 'changes'}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1.5 text-label-sm text-light-on-surface-variant">
+                <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                 {dataTab === 'RECORDS'
                   ? `Auto-purged after ${retentionDays}d`
                   : t('nav.dayBadge', { parity: state.effectiveParity })}
               </span>
             </div>
+          </div>
 
-            {/* LANES TAB */}
-            {dataTab === 'LANES' && (
-              <>
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-light-outline-variant/60 text-label-sm text-light-on-surface-variant">
-                    <th className="py-2 pr-3 font-semibold">Lane</th>
-                    <th className="py-2 pr-3 font-semibold">Area</th>
-                    <th className="py-2 pr-3 font-semibold">Rule</th>
-                    <th className="py-2 pr-3 font-semibold">Status</th>
-                    <th className="py-2 pr-3 font-semibold text-right">2W Free</th>
-                    <th className="py-2 pr-3 font-semibold text-right">4W Free</th>
-                    <th className="py-2 pr-3 font-semibold">{t('admin.feeType')}</th>
-                    <th className="py-2 pr-3 font-semibold">{t('admin.feeNote')}</th>
-                    <th className="py-2 pr-3 font-semibold">{t('admin.feeVerified')}</th>
-                    <th className="py-2 text-right font-semibold">Conf</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-light-outline-variant/40">
-                  {state.lanes.map((lane) => {
-                    const draft = feeDrafts[lane.id] ?? {
-                      feeType: lane.feeType,
-                      feeNote: lane.feeNote ?? '',
-                      feeVerified: lane.feeVerified,
-                    };
-                    const statusTone =
-                      lane.status === 'GREEN'
-                        ? 'bg-status-free-container text-on-status-free-container'
-                        : lane.status === 'YELLOW'
-                          ? 'bg-status-filling-container text-on-status-filling-container'
-                          : lane.status === 'RED'
-                            ? 'bg-status-full-container text-on-status-full-container'
-                            : 'bg-slate-100 text-slate-700';
+          {/* LANES TAB */}
+          {dataTab === 'LANES' && (
+            <div className="flex flex-col gap-4">
+              {/* Compact Area Pills + Search + Fee Filter */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className={pillGroupClass} role="group" aria-label="Filter lanes by area">
+                  {(['ALL', 'Sitabuldi', 'Dharampeth', 'Sadar'] as const).map((area) => {
+                    const active = laneAreaFilter === area;
                     return (
-                      <tr
-                        key={lane.id}
-                        onClick={() => setFocusLaneId(lane.id)}
-                        className="cursor-pointer hover:bg-light-surface-container-low/70 transition-colors"
+                      <button
+                        key={area}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setLaneAreaFilter(area)}
+                        className={pillBtnClass(active) + ' py-1.5 px-3.5 text-xs sm:text-sm'}
                       >
-                        <td className="py-2.5 pr-3 text-label-md text-light-on-surface whitespace-nowrap">
-                          {getLaneName(lane, locale)}
+                        {area === 'ALL' ? t('common.all') : getAreaLabel(area, locale)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-none justify-end min-w-[240px]">
+                  <div className="relative flex-1 sm:w-56">
+                    <Search
+                      className="w-4 h-4 text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={laneSearch}
+                      onChange={(e) => setLaneSearch(e.target.value)}
+                      placeholder="Search lane or note..."
+                      aria-label="Search side lanes"
+                      className="w-full h-10 pl-9 pr-8 rounded-full glass-input text-sm"
+                    />
+                    {laneSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setLaneSearch('')}
+                        aria-label="Clear lane search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+
+                  <select
+                    value={laneFeeFilter}
+                    onChange={(e) =>
+                      setLaneFeeFilter(e.target.value as 'ALL' | FeeType | 'UNVERIFIED')
+                    }
+                    aria-label="Filter lanes by fee status"
+                    className="h-10 rounded-full glass-input px-3.5 text-sm font-medium"
+                  >
+                    <option value="ALL">All Fees</option>
+                    <option value="free">{t('fee.free')}</option>
+                    <option value="paid">{t('fee.paid')}</option>
+                    <option value="reservable">{t('fee.reservable')}</option>
+                    <option value="UNVERIFIED">Unverified only</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => setAddLaneOpen(true)}
+                    className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>Add Lane</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="w-full overflow-x-auto rounded-xl border border-light-outline-variant/70">
+                <table className="w-full text-left border-collapse min-w-[920px]">
+                  <thead>
+                    <tr className="bg-light-surface-container-low/80 border-b border-light-outline-variant/70 text-xs uppercase tracking-wider text-light-on-surface-variant">
+                      <th className="py-3 pl-4 pr-3 font-semibold">Lane</th>
+                      <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Rule</th>
+                      <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Status</th>
+                      <th className="py-3 px-2.5 font-semibold text-right whitespace-nowrap">2W Free</th>
+                      <th className="py-3 px-2.5 font-semibold text-right whitespace-nowrap">4W Free</th>
+                      <th className="py-3 px-2.5 font-semibold text-right whitespace-nowrap">Conf</th>
+                      <th className="py-3 px-2.5 font-semibold whitespace-nowrap">{t('admin.feeType')}</th>
+                      <th className="py-3 px-2.5 font-semibold">{t('admin.feeNote')}</th>
+                      <th className="py-3 px-2.5 font-semibold text-center whitespace-nowrap">
+                        Verified
+                      </th>
+                      <th className="py-3 pl-2.5 pr-4 font-semibold text-right whitespace-nowrap">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-light-outline-variant/50">
+                    {filteredLanes.length === 0 ? (
+                      <tr>
+                        <td colSpan={10} className="py-10 text-center text-sm text-light-on-surface-variant">
+                          No side lanes match your current filters.
                         </td>
-                        <td className="py-2.5 pr-3 text-body-md text-light-on-surface-variant whitespace-nowrap">
-                          {getAreaLabel(lane.area, locale)}
-                        </td>
-                        <td className="py-2.5 pr-3 text-label-sm text-light-on-surface-variant whitespace-nowrap">
-                          {lane.rule === 'all_days'
-                            ? 'All days'
-                            : lane.rule === 'even_only'
-                              ? 'Even only'
-                              : 'Odd only'}
-                        </td>
-                        <td className="py-2.5 pr-3 whitespace-nowrap">
-                          <span className={`inline-block px-2 py-0.5 rounded-sm text-label-sm ${statusTone}`}>
-                            {lane.status}
-                          </span>
-                        </td>
-                        <td className="py-2.5 pr-3 text-right font-mono text-label-md tabular-nums">
-                          {lane.free2W}/{lane.capacity2W}
-                        </td>
-                        <td className="py-2.5 pr-3 text-right font-mono text-label-md tabular-nums">
-                          {lane.free4W}/{lane.capacity4W}
-                        </td>
-                        <td className="py-2.5 pr-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <select
-                            aria-label={`${lane.name} ${t('admin.feeType')}`}
-                            value={draft.feeType}
-                            onChange={(e) =>
-                              setFeeDrafts((prev) => ({
-                                ...prev,
-                                [lane.id]: { ...draft, feeType: e.target.value as FeeType },
-                              }))
-                            }
-                            className="min-h-[44px] bg-light-surface-container-low border border-light-outline-variant rounded-sm px-2 py-1 text-label-sm text-light-on-surface"
+                      </tr>
+                    ) : (
+                      filteredLanes.map((lane) => {
+                        const rawDraft = feeDrafts[lane.id];
+                        const draft = rawDraft ?? {
+                          feeType: lane.feeType,
+                          feeNote: lane.feeNote ?? '',
+                          feeVerified: lane.feeVerified,
+                        };
+                        const isDirty =
+                          Boolean(rawDraft) &&
+                          (draft.feeType !== lane.feeType ||
+                            draft.feeNote.trim() !== (lane.feeNote ?? '').trim() ||
+                            draft.feeVerified !== lane.feeVerified);
+                        const isFocused = focusLaneId === lane.id;
+                        const statusTone =
+                          lane.status === 'GREEN'
+                            ? 'bg-status-free-container text-on-status-free-container'
+                            : lane.status === 'YELLOW'
+                              ? 'bg-status-filling-container text-on-status-filling-container'
+                              : lane.status === 'RED'
+                                ? 'bg-status-full-container text-on-status-full-container'
+                                : 'bg-slate-100 text-slate-700';
+
+                        return (
+                          <tr
+                            key={lane.id}
+                            onClick={() => setFocusLaneId(lane.id)}
+                            className={`cursor-pointer transition-colors align-middle ${
+                              isFocused
+                                ? 'bg-emerald-500/8'
+                                : isDirty
+                                  ? 'bg-amber-500/5 hover:bg-amber-500/8'
+                                  : 'hover:bg-light-surface-container-low/60'
+                            }`}
                           >
-                            <option value="free">{t('fee.free')}</option>
-                            <option value="paid">{t('fee.paid')}</option>
-                            <option value="reservable">{t('fee.reservable')}</option>
-                          </select>
-                        </td>
-                        <td className="py-2.5 pr-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="text"
-                            aria-label={`${lane.name} ${t('admin.feeNote')}`}
-                            value={draft.feeNote}
-                            placeholder={t('fee.needsCheck')}
-                            onChange={(e) =>
-                              setFeeDrafts((prev) => ({
-                                ...prev,
-                                [lane.id]: { ...draft, feeNote: e.target.value },
-                              }))
-                            }
-                            className="min-h-[44px] w-40 bg-light-surface-container-low border border-light-outline-variant rounded-sm px-2 py-1 text-label-sm text-light-on-surface"
-                          />
-                        </td>
-                        <td className="py-2.5 pr-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center gap-2">
-                            <label className="inline-flex items-center gap-1.5 min-h-[44px] cursor-pointer text-label-sm">
-                              <input
-                                type="checkbox"
-                                checked={draft.feeVerified}
+                            <td className="py-3 pl-4 pr-3 max-w-[260px]">
+                              <div className="flex items-start gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-light-on-surface leading-snug">
+                                    {getLaneName(lane, locale)}
+                                  </p>
+                                  <p className="text-xs text-light-on-surface-variant flex items-center gap-1 mt-0.5">
+                                    <span>{getAreaLabel(lane.area, locale)}</span>
+                                    {isFocused && (
+                                      <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-300 font-medium">
+                                        · <MapPin className="w-3 h-3" aria-hidden="true" /> Focused
+                                      </span>
+                                    )}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3 px-2.5 text-xs font-medium text-light-on-surface-variant whitespace-nowrap">
+                              {lane.rule === 'all_days'
+                                ? 'All days'
+                                : lane.rule === 'even_only'
+                                  ? 'Even only'
+                                  : 'Odd only'}
+                            </td>
+                            <td className="py-3 px-2.5 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${statusTone}`}
+                              >
+                                {lane.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-2.5 text-right font-mono text-sm font-medium tabular-nums whitespace-nowrap text-light-on-surface">
+                              {lane.free2W}
+                              <span className="text-light-on-surface-variant/70">/{lane.capacity2W}</span>
+                            </td>
+                            <td className="py-3 px-2.5 text-right font-mono text-sm font-medium tabular-nums whitespace-nowrap text-light-on-surface">
+                              {lane.free4W}
+                              <span className="text-light-on-surface-variant/70">/{lane.capacity4W}</span>
+                            </td>
+                            <td className="py-3 px-2.5 text-right font-mono text-sm tabular-nums whitespace-nowrap text-light-on-surface-variant">
+                              {lane.confidence}%
+                            </td>
+                            <td
+                              className="py-3 px-2.5 whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <select
+                                aria-label={`${lane.name} ${t('admin.feeType')}`}
+                                value={draft.feeType}
                                 onChange={(e) =>
                                   setFeeDrafts((prev) => ({
                                     ...prev,
-                                    [lane.id]: { ...draft, feeVerified: e.target.checked },
+                                    [lane.id]: { ...draft, feeType: e.target.value as FeeType },
                                   }))
                                 }
-                                className="w-4 h-4 accent-emerald-600"
-                              />
-                              <span>{draft.feeVerified ? '✓' : '—'}</span>
-                            </label>
-                            <button
-                              type="button"
-                              disabled={savingFeeId === lane.id}
-                              onClick={async () => {
-                                setSavingFeeId(lane.id);
-                                await updateAdminLaneFee(lane.id, {
-                                  feeType: draft.feeType,
-                                  feeNote: draft.feeNote.trim() || undefined,
-                                  feeVerified: draft.feeVerified,
-                                });
-                                setSavingFeeId(null);
-                              }}
-                              className="min-h-[44px] px-3 py-1 rounded-sm bg-light-primary text-white text-label-sm font-semibold hover:opacity-90 disabled:opacity-50"
+                                className="h-10 w-[124px] glass-input rounded-lg px-2.5 text-sm font-medium"
+                              >
+                                <option value="free">{t('fee.free')}</option>
+                                <option value="paid">{t('fee.paid')}</option>
+                                <option value="reservable">{t('fee.reservable')}</option>
+                              </select>
+                            </td>
+                            <td
+                              className="py-3 px-2.5"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              {t('common.save')}
-                            </button>
-                          </div>
-                        </td>
-                        <td className="py-2.5 text-right font-mono text-label-md tabular-nums text-light-on-surface-variant">
-                          {lane.confidence}%
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                              <input
+                                type="text"
+                                aria-label={`${lane.name} ${t('admin.feeNote')}`}
+                                value={draft.feeNote}
+                                placeholder={t('fee.needsCheck')}
+                                onChange={(e) =>
+                                  setFeeDrafts((prev) => ({
+                                    ...prev,
+                                    [lane.id]: { ...draft, feeNote: e.target.value },
+                                  }))
+                                }
+                                className="h-10 w-full min-w-[150px] glass-input rounded-lg px-3 text-sm"
+                              />
+                            </td>
+                            <td
+                              className="py-3 px-2.5 text-center whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <label
+                                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 rounded-lg cursor-pointer select-none border transition-colors text-xs font-semibold hover:bg-light-surface-container-low"
+                                style={{
+                                  borderColor: draft.feeVerified
+                                    ? 'rgba(16, 185, 129, 0.4)'
+                                    : 'var(--pe-border-strong)',
+                                  backgroundColor: draft.feeVerified
+                                    ? 'rgba(16, 185, 129, 0.12)'
+                                    : 'transparent',
+                                }}
+                                title={
+                                  draft.feeVerified
+                                    ? 'Fee verified on site'
+                                    : 'Mark fee as verified on site'
+                                }
+                              >
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${lane.name} ${t('admin.feeVerified')}`}
+                                  checked={draft.feeVerified}
+                                  onChange={(e) =>
+                                    setFeeDrafts((prev) => ({
+                                      ...prev,
+                                      [lane.id]: { ...draft, feeVerified: e.target.checked },
+                                    }))
+                                  }
+                                  className="w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0"
+                                />
+                                <span
+                                  className={
+                                    draft.feeVerified
+                                      ? 'text-emerald-800 dark:text-emerald-200'
+                                      : 'text-light-on-surface-variant'
+                                  }
+                                >
+                                  {draft.feeVerified ? 'Yes' : 'No'}
+                                </span>
+                              </label>
+                            </td>
+                            <td
+                              className="py-3 pl-2.5 pr-4 text-right whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                disabled={savingFeeId === lane.id || !isDirty}
+                                onClick={async () => {
+                                  setSavingFeeId(lane.id);
+                                  const ok = await updateAdminLaneFee(lane.id, {
+                                    feeType: draft.feeType,
+                                    feeNote: draft.feeNote.trim() || undefined,
+                                    feeVerified: draft.feeVerified,
+                                  });
+                                  setSavingFeeId(null);
+                                  if (ok) {
+                                    setFeeDrafts((prev) => {
+                                      const next = { ...prev };
+                                      delete next[lane.id];
+                                      return next;
+                                    });
+                                    refreshAdminData();
+                                  }
+                                }}
+                                className={`inline-flex items-center justify-center gap-1 h-10 min-w-[74px] px-3.5 rounded-full text-xs font-semibold transition-all ${
+                                  isDirty
+                                    ? 'bg-[var(--pe-cta-bg)] text-[var(--pe-cta-ink)] shadow-sm hover:opacity-90'
+                                    : 'border border-light-outline-variant text-light-on-surface-variant/75 cursor-default'
+                                } disabled:opacity-60`}
+                              >
+                                {savingFeeId === lane.id ? (
+                                  '...'
+                                ) : isDirty ? (
+                                  t('common.save')
+                                ) : (
+                                  <>
+                                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                    Saved
+                                  </>
+                                )}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
               <AdminLanePhotoPanel lanes={state.lanes} />
               <AdminPrintableQrs lanes={state.lanes} />
-              </>
-            )}
+            </div>
+          )}
 
             {/* CAPTAINS MANAGEMENT TAB */}
             {dataTab === 'CAPTAINS' && (
@@ -1021,20 +1522,21 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                   </button>
                 </div>
 
-                <table className="w-full text-left border-collapse">
+                <div className="w-full overflow-x-auto rounded-xl border border-light-outline-variant/70">
+                <table className="w-full text-left border-collapse min-w-[740px]">
                   <thead>
-                    <tr className="border-b border-light-outline-variant/60 text-label-sm text-light-on-surface-variant">
-                      <th className="py-2 pr-3 font-semibold">Captain</th>
-                      <th className="py-2 pr-3 font-semibold">Assigned Lane</th>
-                      <th className="py-2 pr-3 font-semibold">Shift & Status</th>
-                      <th className="py-2 pr-3 font-semibold text-right">Appr / Rej</th>
-                      <th className="py-2 text-right font-semibold">Actions</th>
+                    <tr className="bg-light-surface-container-low/80 border-b border-light-outline-variant/70 text-xs uppercase tracking-wider text-light-on-surface-variant">
+                      <th className="py-3 pl-4 pr-3 font-semibold">Captain</th>
+                      <th className="py-3 px-3 font-semibold">Assigned Lane</th>
+                      <th className="py-3 px-3 font-semibold">Shift & Status</th>
+                      <th className="py-3 px-3 font-semibold text-right">Appr / Rej</th>
+                      <th className="py-3 pl-3 pr-4 text-right font-semibold">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-light-outline-variant/40">
+                  <tbody className="divide-y divide-light-outline-variant/50">
                     {filteredCaptains.map((cap) => (
-                      <tr key={cap.id}>
-                        <td className="py-2.5 pr-3 whitespace-nowrap">
+                      <tr key={cap.id} className="hover:bg-light-surface-container-low/60 transition-colors">
+                        <td className="py-3 pl-4 pr-3 whitespace-nowrap">
                           <p className="text-label-md text-light-on-surface">{cap.fullName}</p>
                           <p className="font-mono text-[11px] text-light-on-surface-variant">
                             {cap.badgeId} · {cap.mobile}
@@ -1066,12 +1568,12 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                           <span className="text-status-free">{cap.approvalsCount ?? 0}</span> /{' '}
                           <span className="text-status-full">{cap.rejectionsCount ?? 0}</span>
                         </td>
-                        <td className="py-2.5 text-right whitespace-nowrap">
+                        <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => openEditModal(cap)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-sm border border-light-outline-variant text-label-sm text-light-on-surface hover:bg-light-surface-container-low"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-light-outline-variant text-xs font-medium text-light-on-surface hover:bg-light-surface-container-low"
                             >
                               <Pencil className="w-3 h-3" aria-hidden="true" />
                               <span>{t('common.edit')}</span>
@@ -1079,7 +1581,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                             <button
                               type="button"
                               onClick={() => handleToggleActive(cap)}
-                              className={`px-2 py-1 rounded-sm text-label-sm ${
+                              className={`px-3 py-1.5 rounded-full text-xs font-semibold ${
                                 cap.isActive
                                   ? 'border border-status-full/30 text-status-full hover:bg-status-full-container'
                                   : 'bg-status-free text-on-status-free hover:bg-light-primary'
@@ -1093,6 +1595,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
 
@@ -1126,21 +1629,22 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                     description="Try selecting All statuses or create a reservation from the Driver page."
                   />
                 ) : (
-                  <table className="w-full text-left border-collapse">
+                  <div className="w-full overflow-x-auto rounded-xl border border-light-outline-variant/70">
+                  <table className="w-full text-left border-collapse min-w-[780px]">
                     <thead>
-                      <tr className="border-b border-light-outline-variant/60 text-label-sm text-light-on-surface-variant">
-                        <th className="py-2 pr-3 font-semibold">Booking</th>
-                        <th className="py-2 pr-3 font-semibold">Lane</th>
-                        <th className="py-2 pr-3 font-semibold">Window</th>
-                        <th className="py-2 pr-3 font-semibold">Status</th>
-                        <th className="py-2 pr-3 font-semibold">{t('penalty.colHeader')}</th>
-                        <th className="py-2 font-semibold">Verified By</th>
+                      <tr className="bg-light-surface-container-low/80 border-b border-light-outline-variant/70 text-xs uppercase tracking-wider text-light-on-surface-variant">
+                        <th className="py-3 pl-4 pr-3 font-semibold">Booking</th>
+                        <th className="py-3 px-3 font-semibold">Lane</th>
+                        <th className="py-3 px-3 font-semibold">Window</th>
+                        <th className="py-3 px-3 font-semibold">Status</th>
+                        <th className="py-3 px-3 font-semibold">{t('penalty.colHeader')}</th>
+                        <th className="py-3 pl-3 pr-4 font-semibold">Verified By</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-light-outline-variant/40">
+                    <tbody className="divide-y divide-light-outline-variant/50">
                       {filteredBookings.map((bkg) => (
-                        <tr key={bkg.id}>
-                          <td className="py-2.5 pr-3 whitespace-nowrap">
+                        <tr key={bkg.id} className="hover:bg-light-surface-container-low/60 transition-colors">
+                          <td className="py-3 pl-4 pr-3 whitespace-nowrap">
                             <p className="font-mono text-label-sm font-semibold text-light-on-surface">
                               {bkg.id} · {bkg.vehicleReg}
                             </p>
@@ -1202,7 +1706,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                               <span className="text-label-sm text-light-on-surface-variant">—</span>
                             )}
                           </td>
-                          <td className="py-2.5 text-label-sm text-light-on-surface-variant whitespace-nowrap">
+                          <td className="py-3 pl-3 pr-4 text-label-sm text-light-on-surface-variant whitespace-nowrap">
                             {bkg.verifiedByCaptainName ? (
                               <span>
                                 {bkg.verifiedByCaptainName}
@@ -1216,140 +1720,150 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
             )}
 
             {/* 7-DAY RECORDS TAB */}
             {dataTab === 'RECORDS' && (
-              <table className="w-full text-left border-collapse">
+              <div className="w-full overflow-x-auto rounded-xl border border-light-outline-variant/70">
+              <table className="w-full text-left border-collapse min-w-[680px]">
                 <thead>
-                  <tr className="border-b border-light-outline-variant/60 text-label-sm text-light-on-surface-variant">
-                    <th className="py-2 pr-3 font-semibold">Time</th>
-                    <th className="py-2 pr-3 font-semibold">Type</th>
-                    <th className="py-2 pr-3 font-semibold">Lane</th>
-                    <th className="py-2 pr-3 font-semibold">Status / Vehicle</th>
-                    <th className="py-2 font-semibold">Source</th>
+                  <tr className="bg-light-surface-container-low/80 border-b border-light-outline-variant/70 text-xs uppercase tracking-wider text-light-on-surface-variant">
+                    <th className="py-3 pl-4 pr-3 font-semibold">Time</th>
+                    <th className="py-3 px-3 font-semibold">Type</th>
+                    <th className="py-3 px-3 font-semibold">Lane</th>
+                    <th className="py-3 px-3 font-semibold">Status / Vehicle</th>
+                    <th className="py-3 pl-3 pr-4 font-semibold">Source</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-light-outline-variant/40">
+                <tbody className="divide-y divide-light-outline-variant/50">
                   {records.slice(0, 30).map((rec) => (
-                    <tr key={rec.id}>
-                      <td className="py-2 pr-3 text-label-sm text-light-on-surface-variant whitespace-nowrap tabular-nums">
+                    <tr key={rec.id} className="hover:bg-light-surface-container-low/60 transition-colors">
+                      <td className="py-2.5 pl-4 pr-3 text-xs text-light-on-surface-variant whitespace-nowrap tabular-nums">
                         {formatRecordDate(rec.createdAt)}
                       </td>
-                      <td className="py-2 pr-3 text-label-sm text-light-secondary whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-xs font-semibold text-light-secondary whitespace-nowrap">
                         {rec.recordType}
                       </td>
-                      <td className="py-2 pr-3 text-body-md text-light-on-surface whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-sm text-light-on-surface whitespace-nowrap">
                         {rec.laneName}
                       </td>
-                      <td className="py-2 pr-3 text-label-sm text-light-on-surface whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-xs font-medium text-light-on-surface whitespace-nowrap">
                         {rec.status ?? rec.vehicleType ?? '—'}
                       </td>
-                      <td className="py-2 text-body-md text-light-on-surface-variant whitespace-nowrap">
+                      <td className="py-2.5 pl-3 pr-4 text-sm text-light-on-surface-variant whitespace-nowrap">
                         {rec.captainName ?? 'Driver'}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
 
             {/* AUDIT LOG TAB */}
             {dataTab === 'AUDIT' && (
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-light-outline-variant/60 text-label-sm text-light-on-surface-variant">
-                    <th className="py-2 pr-3 font-semibold">Time</th>
-                    <th className="py-2 pr-3 font-semibold">Actor</th>
-                    <th className="py-2 pr-3 font-semibold">Action</th>
-                    <th className="py-2 pr-3 font-semibold">Target</th>
-                    <th className="py-2 font-semibold">Details</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-light-outline-variant/40">
-                  {auditLogs.slice(0, 40).map((log) => (
-                    <tr key={log.id}>
-                      <td className="py-2 pr-3 text-label-sm text-light-on-surface-variant whitespace-nowrap tabular-nums">
-                        {formatRecordDate(log.createdAt)}
-                      </td>
-                      <td className="py-2 pr-3 text-label-sm text-light-on-surface whitespace-nowrap">
-                        {log.actorRole}
-                        {log.actorName ? ` · ${log.actorName}` : ''}
-                      </td>
-                      <td className="py-2 pr-3 font-mono text-[11px] text-light-secondary whitespace-nowrap">
-                        {log.action}
-                      </td>
-                      <td className="py-2 pr-3 font-mono text-[11px] text-light-on-surface-variant whitespace-nowrap">
-                        {log.targetId ?? '—'}
-                      </td>
-                      <td className="py-2 text-label-sm text-light-on-surface-variant">
-                        {log.details || '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className={pillGroupClass} role="group" aria-label="Filter audit logs by role">
+                    {(['ALL', 'ADMIN', 'CAPTAIN', 'DRIVER', 'SYSTEM'] as const).map((role) => {
+                      const active = auditRoleFilter === role;
+                      return (
+                        <button
+                          key={role}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setAuditRoleFilter(role)}
+                          className={pillBtnClass(active) + ' py-1.5 px-3.5 text-xs sm:text-sm'}
+                        >
+                          {role === 'ALL' ? t('common.all') : role[0] + role.slice(1).toLowerCase()}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-          <section className="lg:col-span-3 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-5 flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <MessageCircle className="w-5 h-5 text-status-free shrink-0" aria-hidden="true" />
-              <h2 className="text-title-md text-light-on-surface">{t('admin.waTitle')}</h2>
-            </div>
-            <p className="text-label-sm text-light-on-surface-variant">
-              <span className="font-mono">POST /api/whatsapp</span>
-            </p>
-            <form onSubmit={handleTestWhatsApp} className="flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={waArea}
-                  onChange={(e) => setWaArea(e.target.value as AreaId)}
-                  className="bg-light-surface-container-low border border-light-outline-variant rounded-sm px-2.5 py-2 text-label-sm text-light-on-surface"
-                  aria-label="Origin area"
-                >
-                  <option value="Sitabuldi">Sitabuldi</option>
-                  <option value="Dharampeth">Dharampeth</option>
-                  <option value="Sadar">Sadar</option>
-                </select>
-                <select
-                  value={waVehicle}
-                  onChange={(e) => setWaVehicle(e.target.value as VehicleType)}
-                  className="bg-light-surface-container-low border border-light-outline-variant rounded-sm px-2.5 py-2 text-label-sm text-light-on-surface"
-                  aria-label="Vehicle type"
-                >
-                  <option value="2W">2W</option>
-                  <option value="4W">4W</option>
-                </select>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={waMessage}
-                  onChange={(e) => setWaMessage(e.target.value)}
-                  className="flex-1 min-w-0 bg-light-surface-container-low border border-light-outline-variant rounded-sm px-3 py-2 text-body-md text-light-on-surface"
-                  aria-label="WhatsApp message"
-                />
-                <button
-                  type="submit"
-                  disabled={waBusy}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-sm bg-status-free text-on-status-free text-label-sm hover:bg-light-primary disabled:opacity-50 shrink-0"
-                >
-                  <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t('admin.waSend')}</span>
-                </button>
-              </div>
-            </form>
+                  <div className="relative flex-1 sm:flex-none sm:w-64">
+                    <Search
+                      className="w-4 h-4 text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={auditSearch}
+                      onChange={(e) => setAuditSearch(e.target.value)}
+                      placeholder="Search action, actor, or target..."
+                      aria-label="Search audit log"
+                      className="w-full h-10 pl-9 pr-8 rounded-full glass-input text-sm"
+                    />
+                    {auditSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setAuditSearch('')}
+                        aria-label="Clear audit search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-            {waResponse && (
-              <div className="bg-status-free-container text-on-status-free-container rounded-md p-3 font-mono text-[12px] whitespace-pre-wrap leading-relaxed break-all">
-                {waResponse.reply}
+                <div className="w-full overflow-x-auto rounded-xl border border-light-outline-variant/70">
+                  <table className="w-full text-left border-collapse min-w-[720px]">
+                    <thead>
+                      <tr className="bg-light-surface-container-low/80 border-b border-light-outline-variant/70 text-xs uppercase tracking-wider text-light-on-surface-variant">
+                        <th className="py-3 pl-4 pr-3 font-semibold whitespace-nowrap">Time</th>
+                        <th className="py-3 px-3 font-semibold whitespace-nowrap">Actor</th>
+                        <th className="py-3 px-3 font-semibold whitespace-nowrap">Action</th>
+                        <th className="py-3 px-3 font-semibold whitespace-nowrap">Target</th>
+                        <th className="py-3 pl-3 pr-4 font-semibold">Details</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-light-outline-variant/50">
+                      {filteredAuditLogs.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-sm text-light-on-surface-variant">
+                            No audit log entries match your current filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredAuditLogs.slice(0, 60).map((log) => (
+                          <tr key={log.id} className="hover:bg-light-surface-container-low/60 transition-colors">
+                            <td className="py-2.5 pl-4 pr-3 text-xs text-light-on-surface-variant whitespace-nowrap tabular-nums">
+                              {formatRecordDate(log.createdAt)}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${getActorBadgeClass(
+                                  log.actorRole
+                                )}`}
+                              >
+                                {log.actorRole}
+                                {log.actorName ? ` · ${log.actorName}` : ''}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <span className="text-sm font-medium text-light-on-surface">
+                                {formatAuditAction(log.action)}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-xs text-light-on-surface-variant whitespace-nowrap">
+                              {log.targetId ?? '—'}
+                            </td>
+                            <td className="py-2.5 pl-3 pr-4 text-sm text-light-on-surface-variant">
+                              {log.details || '—'}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
-          </section>
-        </div>
+        </section>
       )}
 
       {/* ADD CAPTAIN MODAL */}
@@ -1613,17 +2127,14 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
           </div>
         </div>
       )}
-      <ConfirmDialog
-        open={resetConfirmOpen}
-        title="Reset live demo lanes?"
-        description="This resets the live lane occupancy JSON state to its default baseline. SQLite captains, bookings, and audit logs are preserved."
-        confirmLabel="Reset Lanes"
-        cancelLabel="Cancel"
-        tone="primary"
-        onCancel={() => setResetConfirmOpen(false)}
-        onConfirm={async () => {
-          await resetDemo();
-          setResetConfirmOpen(false);
+      <AddLaneModal
+        open={addLaneOpen}
+        onClose={() => setAddLaneOpen(false)}
+        onSubmit={createAdminLane}
+        onCreated={(laneId) => {
+          if (laneId) setFocusLaneId(laneId);
+          setDataTab('LANES');
+          refreshAdminData();
         }}
       />
 
