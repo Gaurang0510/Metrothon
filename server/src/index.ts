@@ -1350,19 +1350,23 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       const canApprove =
         booking.status === 'CONFIRMED' || booking.status === 'AWAITING_VERIFICATION';
       const warning =
-        booking.status === 'APPROVED' || booking.status === 'ACTIVE' || booking.status === 'COMPLETED'
+        booking.status === 'COMPLETED'
           ? booking.penaltyStatus === 'UNPAID'
-            ? `Already used — UNPAID overstay penalty of ₹${booking.penaltyInr} (${booking.overdueMinutes}m late).`
-            : 'This QR code has already been approved and cannot be used again.'
-          : booking.status === 'EXPIRED'
+            ? `Already scanned & used (parking completed) — UNPAID overstay penalty of ₹${booking.penaltyInr} (${booking.overdueMinutes}m late).`
+            : 'Already scanned & used — parking for this booking is already completed.'
+          : booking.status === 'APPROVED' || booking.status === 'ACTIVE'
             ? booking.penaltyStatus === 'UNPAID'
-              ? `QR time expired (${booking.overdueMinutes}m late) — ₹${booking.penaltyInr} UNPAID penalty applied to driver.`
-              : 'This booking has expired.'
-            : booking.status === 'CANCELLED'
-              ? 'This booking was cancelled by the driver.'
-              : booking.status === 'REJECTED'
-                ? 'This booking was already rejected.'
-                : null;
+              ? `Already scanned / used — UNPAID overstay penalty of ₹${booking.penaltyInr} (${booking.overdueMinutes}m late).`
+              : 'Already scanned / used — this QR code has already been verified and cannot be used again.'
+            : booking.status === 'EXPIRED'
+              ? booking.penaltyStatus === 'UNPAID'
+                ? `QR time expired (${booking.overdueMinutes}m late) — ₹${booking.penaltyInr} UNPAID penalty applied to driver.`
+                : 'This booking has expired.'
+              : booking.status === 'CANCELLED'
+                ? 'This booking was cancelled by the driver.'
+                : booking.status === 'REJECTED'
+                  ? 'This booking was already rejected.'
+                  : null;
 
       res.json({
         ok: true,

@@ -133,9 +133,12 @@ export function DriverBookingsSection({
               bkg.status === 'CONFIRMED' || bkg.status === 'AWAITING_VERIFICATION';
             const canComplete = bkg.status === 'APPROVED' || bkg.status === 'ACTIVE';
             const isFindingVehicle =
-              bkg.status === 'APPROVED' ||
-              bkg.status === 'ACTIVE' ||
-              bkg.status === 'COMPLETED';
+              bkg.status === 'APPROVED' || bkg.status === 'ACTIVE';
+            const isTerminal =
+              bkg.status === 'COMPLETED' ||
+              bkg.status === 'CANCELLED' ||
+              bkg.status === 'EXPIRED' ||
+              bkg.status === 'REJECTED';
             const navMode = isFindingVehicle ? 'walking' : 'driving';
             const navUrl = buildDirectionsUrl(lane, bkg.laneName, navMode);
             const navLabel = isFindingVehicle ? t('driver.findVehicle') : t('driver.navigate');
@@ -198,38 +201,47 @@ export function DriverBookingsSection({
 
                 {/* Primary Actions: Show QR + Navigate / Find Vehicle + Show on Map */}
                 <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-[var(--pe-border)]">
-                  <button
-                    type="button"
-                    onClick={() => setQrModalBooking(bkg)}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
-                  >
-                    <QrCode className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-                    <span>{t('driver.showQr')}</span>
-                  </button>
+                  {!isTerminal ? (
+                    <button
+                      type="button"
+                      onClick={() => setQrModalBooking(bkg)}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
+                    >
+                      <QrCode className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
+                      <span>{t('driver.showQr')}</span>
+                    </button>
+                  ) : bkg.status === 'COMPLETED' ? (
+                    <span className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-inset text-label-sm font-semibold text-[var(--pe-ink-muted)]">
+                      <QrCode className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
+                      <span>QR Already Used</span>
+                    </span>
+                  ) : null}
 
-                  <a
-                    href={navUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={
-                      isFindingVehicle
-                        ? `Walking directions to find your vehicle at ${bkg.laneName}`
-                        : `Navigate to parking at ${bkg.laneName}`
-                    }
-                    className={`min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-label-sm font-semibold transition-all ${
-                      isFindingVehicle || bkg.status === 'CONFIRMED' || bkg.status === 'AWAITING_VERIFICATION'
-                        ? 'glass-cta'
-                        : 'rounded-full glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
-                    }`}
-                  >
-                    {isFindingVehicle ? (
-                      <Footprints className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{navLabel}</span>
-                    <ExternalLink className="w-3 h-3 opacity-75 shrink-0" aria-hidden="true" />
-                  </a>
+                  {!isTerminal && (
+                    <a
+                      href={navUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={
+                        isFindingVehicle
+                          ? `Walking directions to find your vehicle at ${bkg.laneName}`
+                          : `Navigate to parking at ${bkg.laneName}`
+                      }
+                      className={`min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-label-sm font-semibold transition-all ${
+                        isFindingVehicle || bkg.status === 'CONFIRMED' || bkg.status === 'AWAITING_VERIFICATION'
+                          ? 'glass-cta'
+                          : 'rounded-full glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
+                      }`}
+                    >
+                      {isFindingVehicle ? (
+                        <Footprints className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{navLabel}</span>
+                      <ExternalLink className="w-3 h-3 opacity-75 shrink-0" aria-hidden="true" />
+                    </a>
+                  )}
 
                   {onShowOnMap && (
                     <button
