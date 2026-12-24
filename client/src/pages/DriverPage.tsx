@@ -211,6 +211,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [legalOnly, setLegalOnly] = useState(false);
   const [openOnly, setOpenOnly] = useState(false);
   const [freeOnly, setFreeOnly] = useState(false);
+  const [showClosed, setShowClosed] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('RECOMMENDED');
   const [mobileView, setMobileView] = useState<'LIST' | 'MAP'>('MAP');
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
@@ -300,6 +301,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     const q = searchQuery.trim().toLowerCase();
     const list = state.lanes.filter((lane) => {
       if (selectedArea !== 'ALL' && lane.area !== selectedArea) return false;
+      if (!showClosed && !lane.isLegalToday) return false;
       if (legalOnly && !lane.isLegalToday) return false;
       if (freeOnly && lane.feeType !== 'free') return false;
       const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
@@ -316,8 +318,18 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     return list.sort((a, b) => {
       const aFree = vehicleType === '2W' ? a.free2W : a.free4W;
       const bFree = vehicleType === '2W' ? b.free2W : b.free4W;
+      const aOpen = a.isLegalToday && a.status !== 'RED' && aFree > 0;
+      const bOpen = b.isLegalToday && b.status !== 'RED' && bFree > 0;
+      if (aOpen !== bOpen) return Number(bOpen) - Number(aOpen);
+
       if (sortBy === 'NEAREST') {
-        return (laneDistances.get(a.id) ?? 0) - (laneDistances.get(b.id) ?? 0);
+        const dA =
+          laneDistances.get(a.id) ??
+          haversineDistanceMeters(originPoint[0], originPoint[1], a.center[0], a.center[1]);
+        const dB =
+          laneDistances.get(b.id) ??
+          haversineDistanceMeters(originPoint[0], originPoint[1], b.center[0], b.center[1]);
+        return dA - dB;
       }
       if (sortBy === 'MOST_FREE') {
         return Number(b.isLegalToday) - Number(a.isLegalToday) || bFree - aFree;
@@ -331,7 +343,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       }
       return Number(b.isLegalToday) - Number(a.isLegalToday) || bFree - aFree;
     });
-  }, [state, selectedArea, searchQuery, legalOnly, openOnly, freeOnly, sortBy, vehicleType, laneDistances, recommended]);
+  }, [state, selectedArea, searchQuery, legalOnly, openOnly, freeOnly, showClosed, sortBy, vehicleType, laneDistances, originPoint, recommended]);
 
   const activeFilters = useMemo(() => {
     const chips: { id: string; label: string; onRemove: () => void }[] = [];
@@ -347,6 +359,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     if (freeOnly) {
       chips.push({ id: 'free', label: t('fee.freeOnly'), onRemove: () => setFreeOnly(false) });
     }
+    if (showClosed) {
+      chips.push({ id: 'closed', label: t('driver.showClosed'), onRemove: () => setShowClosed(false) });
+    }
     if (searchQuery.trim()) {
       chips.push({
         id: 'search',
@@ -355,7 +370,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       });
     }
     return chips;
-  }, [selectedArea, legalOnly, openOnly, freeOnly, searchQuery, t]);
+  }, [selectedArea, legalOnly, openOnly, freeOnly, showClosed, searchQuery, t]);
 
   const resetFilters = () => {
     setSelectedArea('ALL');
@@ -363,6 +378,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     setLegalOnly(false);
     setOpenOnly(false);
     setFreeOnly(false);
+    setShowClosed(false);
     setSortBy('RECOMMENDED');
   };
 
@@ -1223,6 +1239,17 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 >
                   {t('fee.freeOnly')}
                 </button>
+                <button
+                  type="button"
+                  aria-pressed={showClosed}
+                  onClick={() => setShowClosed((v) => !v)}
+                  className={`min-h-[44px] px-3.5 py-1.5 rounded-full text-label-sm font-semibold border transition-all ${showClosed
+                    ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                    : 'glass-pill text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]'
+                    }`}
+                >
+                  {t('driver.showClosed')}
+                </button>
               </div>
             </div>
 
@@ -1500,6 +1527,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               const distM = laneDistances.get(lane.id);
               const walkMin = distM !== undefined ? computeWalkMinutes(distM) : lane.walkMinutes;
               const canCheckIn = lane.isLegalToday && lane.status !== 'RED' && freeCount > 0;
+              const isDimmed = !lane.isLegalToday || lane.status === 'DISABLED' || lane.status === 'RED' || freeCount <= 0;
               const ruleTag =
                 lane.rule === 'all_days'
                   ? t('driver.ruleAllDays')
@@ -1511,7 +1539,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 <article
                   key={lane.id}
                   onClick={() => handleSelectLane(lane.id, false)}
-                  className={`glass-card rounded-[24px] p-5 transition-all cursor-pointer flex flex-col gap-3.5 ${isSelected
+                  className={`glass-card rounded-[24px] p-5 transition-all cursor-pointer flex flex-col gap-3.5 ${
+                    isDimmed ? 'opacity-60' : ''
+                  } ${isSelected
                     ? '!border-[#10b981]/60 ring-2 ring-[#10b981]/25'
                     : isBest
                       ? '!border-[#10b981]/35'
@@ -2003,12 +2033,23 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 type="button"
                 aria-pressed={freeOnly}
                 onClick={() => setFreeOnly((v) => !v)}
-                className={`col-span-2 min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${freeOnly
+                className={`min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${freeOnly
                   ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
                   : 'glass-inset text-[var(--pe-ink)]'
                   }`}
               >
                 {t('fee.freeOnly')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={showClosed}
+                onClick={() => setShowClosed((v) => !v)}
+                className={`min-h-[44px] rounded-2xl text-label-md font-semibold border transition-all ${showClosed
+                  ? 'bg-[#10b981] border-[#10b981] text-[#062118]'
+                  : 'glass-inset text-[var(--pe-ink)]'
+                  }`}
+              >
+                {t('driver.showClosed')}
               </button>
             </div>
           </div>

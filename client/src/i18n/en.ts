@@ -454,6 +454,7 @@ export const en = {
   'driver.offlineBanner': "Couldn't refresh, showing last known data",
   'driver.shareWhatsAppMsg': 'Parking at {lane} ({area}) · {fee}. Live spots: {url}',
   'driver.highContrast': 'High contrast / No blur',
+  'driver.showClosed': 'Show closed lanes',
   'admin.printQr': 'Printable Lane QR Signboards',
   'admin.print': 'Print QR',
 

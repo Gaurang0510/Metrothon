@@ -432,6 +432,7 @@ export const mr: Record<TranslationKey, string> = {
   'driver.offlineBanner': 'अपडेट होऊ शकले नाही, शेवटची माहिती दाखवत आहे',
   'driver.shareWhatsAppMsg': '{lane} ({area}) येथे पार्किंग · {fee}. थेट जागा पहा: {url}',
   'driver.highContrast': 'हाय कॉन्ट्रास्ट / ब्लर नाही',
+  'driver.showClosed': 'बंद लेन दाखवा',
   'admin.printQr': 'प्रिंट करण्यायोग्य लेन QR साइनबोर्ड',
   'admin.print': 'QR प्रिंट करा',
 
