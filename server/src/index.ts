@@ -389,7 +389,11 @@ let appPromise: Promise<express.Express> | null = null;
 
 export async function getExpressApp(): Promise<express.Express> {
   if (appPromise) return appPromise;
-  appPromise = startApp();
+  // A temporary database failure must not poison every request on a warm instance.
+  appPromise = startApp().catch((error) => {
+    appPromise = null;
+    throw error;
+  });
   return appPromise;
 }
 
