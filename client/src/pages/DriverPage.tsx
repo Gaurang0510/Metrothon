@@ -942,15 +942,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setSearchFiltersOpen((v) => !v)}
-                aria-expanded={searchFiltersOpen}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)]"
-              >
-                <SlidersHorizontal className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
-                <span>{t('driver.searchAndFilters')}</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => setShowMore((v) => !v)}
                 className="min-h-[44px] inline-flex items-center gap-1.5 text-label-sm font-semibold text-[var(--pe-ink)] hover:text-[#10b981] px-2"
               >

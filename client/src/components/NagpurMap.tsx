@@ -33,9 +33,9 @@ interface NagpurMapProps {
 }
 
 const LANE_COLORS: Record<ComputedLaneStatus, string> = {
-  GREEN: '#047857',
-  YELLOW: '#B45309',
-  RED: '#B91C1C',
+  GREEN: '#059669',
+  YELLOW: '#D97706',
+  RED: '#DC2626',
   DISABLED: '#475569',
 };
 
