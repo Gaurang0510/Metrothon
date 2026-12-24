@@ -520,16 +520,43 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       await refreshStoreIfNeeded(isVercel);
       await expireStaleCheckIns();
       const areaFilter = sanitizeText(req.query.area, 40);
-      const feeFilter = sanitizeText(req.query.fee, 20).toLowerCase() as FeeType;
+      const feeFilter = sanitizeText(req.query.fee, 20).toLowerCase();
+      const vehicleFilter = sanitizeText(req.query.vehicle, 10).toUpperCase() as VehicleType;
+      const availableOnly = sanitizeText(req.query.available, 10).toLowerCase() === 'true';
+
       const snapshot = await buildSnapshot();
       let filtered =
         areaFilter && areaFilter !== 'ALL'
           ? snapshot.lanes.filter((l) => l.area.toLowerCase() === areaFilter.toLowerCase())
           : snapshot.lanes;
-      if (feeFilter && VALID_FEE_TYPES.has(feeFilter)) {
+
+      if (feeFilter === 'free') {
+        filtered = filtered.filter((l) => l.feeType === 'free');
+      } else if (feeFilter === 'paid') {
+        filtered = filtered.filter((l) => l.feeType === 'paid' || l.feeType === 'reservable');
+      } else if (feeFilter && VALID_FEE_TYPES.has(feeFilter as FeeType)) {
         filtered = filtered.filter((l) => l.feeType === feeFilter);
       }
-      res.json({ effectiveParity: snapshot.effectiveParity, lanes: filtered });
+
+      if (availableOnly) {
+        filtered = filtered.filter((l) => {
+          if (!l.isLegalToday || l.status === 'RED') return false;
+          if (vehicleFilter === '2W') return l.free2W > 0;
+          if (vehicleFilter === '4W') return l.free4W > 0;
+          return l.totalFree > 0;
+        });
+      }
+
+      const message =
+        filtered.length === 0 && feeFilter === 'free'
+          ? 'No free parking lanes available in this area. Please search for Paid parking.'
+          : null;
+
+      res.json({
+        effectiveParity: snapshot.effectiveParity,
+        lanes: filtered,
+        ...(message ? { message } : {}),
+      });
     })
   );
 
