@@ -22,6 +22,7 @@ export const en = {
   'common.closed': 'Closed',
   'common.active': 'Active',
   'common.inactive': 'Inactive',
+  'common.rateLimit': 'Too many attempts. Try again in {sec} seconds.',
 
   // Status lifecycle
   'status.AVAILABLE': 'Available',
@@ -46,6 +47,7 @@ export const en = {
   'driver.activePass': 'Active Parking Pass',
   'driver.autoRelease': 'Auto-releases in 60 min',
   'driver.checkOut': 'Check Out',
+  'driver.checkoutDenied': 'Use the same browser you checked in with before your pass expires.',
   'driver.otherLanes': 'Other lanes in {area}',
   'driver.noOpenLanes': 'No legal {vehicle} side lanes are currently open in {area}. Try switching area or vehicle type.',
   'driver.legalBadge': '{parity} Day Legal',
@@ -75,7 +77,7 @@ export const en = {
   'booking.cancelBooking': 'Cancel Booking',
   'booking.qrHint': 'Show this unique QR code to the Lane Captain on arrival. It contains only a secure verification token.',
   'booking.confirmedTitle': 'Booking Confirmed',
-  'booking.paymentPaid': 'Paid (Prepaid Demo)',
+  'booking.demoPayment': 'Demo payment',
 
   // Captain Login & Registration
   'captainLogin.title': 'Lane Captain Portal',
@@ -92,7 +94,10 @@ export const en = {
   'captainLogin.expiresIn': 'Expires in {time}',
   'captainLogin.resendIn': 'Resend OTP in {sec}s',
   'captainLogin.resend': 'Resend OTP',
-  'captainLogin.previewSms': 'Preview SMS (no gateway key configured)',
+  'captainLogin.previewSms': 'Demo OTP',
+  'captainLogin.pending': 'Your registration is awaiting admin approval. Once approved, you can sign in with an OTP.',
+  'captainLogin.smsUnavailable': 'We couldn’t send an SMS. Please try again later.',
+  'captainLogin.gatewayMode': 'SMS gateway',
   'captainLogin.autoFill': 'Auto-fill',
   'captainLogin.registerNow': 'Register +91 {mobile} now',
   'captainLogin.demoHint': 'Pre-registered demo captains (tap to fill):',
@@ -152,6 +157,10 @@ export const en = {
   'admin.editCaptain': 'Edit Captain',
   'admin.deactivate': 'Deactivate',
   'admin.activate': 'Activate',
+  'admin.approvalFailed': 'Couldn’t activate this Captain. Please try again.',
+  'admin.pending': 'Pending approval',
+  'admin.approve': 'Approve',
+  'admin.unavailable': 'Admin sign-in is unavailable. Ask the server administrator to configure the passcode.',
   'admin.setupTitle': 'Set Admin Passcode',
   'admin.setupDesc': 'First-time setup: choose a passcode (min 6 chars) to secure the Admin Dashboard.',
   'admin.loginTitle': 'Admin Sign In',
@@ -319,12 +328,10 @@ export const en = {
   'booking.twoWheeler': 'Two-Wheeler',
   'booking.fourWheeler': 'Four-Wheeler',
   'booking.custom': 'Custom',
-  'booking.totalPayable': 'Total payable',
   'booking.continue': 'Continue',
   'booking.priceBreakdown': 'Price Breakdown',
   'booking.platformFee': 'Platform fee & taxes',
-  'booking.demoNotice': 'Prepaid Demo Mode: confirmation marks this booking as paid without charging a card.',
-  'booking.totalPaidDemo': 'Total Paid (Demo)',
+  'booking.demoNotice': 'No money will be charged. Confirming marks the booking as paid.',
   'booking.confirming': 'Confirming...',
 
   // Help modal

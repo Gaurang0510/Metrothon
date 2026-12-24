@@ -132,7 +132,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
 
   // Captain filters & modals
   const [capSearch, setCapSearch] = useState('');
-  const [capStatusFilter, setCapStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [capStatusFilter, setCapStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PENDING' | 'INACTIVE'>('ALL');
   const [capLaneFilter, setCapLaneFilter] = useState('ALL');
   const [addOpen, setAddOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<CaptainProfile | null>(null);
@@ -161,6 +161,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
   // Booking filter & confirmation dialogs
   const [bookingStatusFilter, setBookingStatusFilter] = useState<'ALL' | BookingStatus>('ALL');
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [activationError, setActivationError] = useState('');
   const [deactivateTarget, setDeactivateTarget] = useState<CaptainProfile | null>(null);
 
   const refreshAdminData = useCallback(async () => {
@@ -193,13 +194,14 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
   useEffect(() => {
     if (!adminAuth.authenticated || compact) return;
     refreshAdminData();
-  }, [adminAuth.authenticated, compact, refreshAdminData, state?.events.length]);
+  }, [adminAuth.authenticated, compact, refreshAdminData, state?.events[0]?.id]);
 
   const filteredCaptains = useMemo(() => {
     const q = capSearch.trim().toLowerCase();
     return captains.filter((cap) => {
       if (capStatusFilter === 'ACTIVE' && !cap.isActive) return false;
-      if (capStatusFilter === 'INACTIVE' && cap.isActive) return false;
+      if (capStatusFilter === 'PENDING' && !cap.approvalPending) return false;
+      if (capStatusFilter === 'INACTIVE' && (cap.isActive || cap.approvalPending)) return false;
       if (capLaneFilter !== 'ALL' && cap.assignedLaneId !== capLaneFilter) return false;
       if (!q) return true;
       return (
@@ -313,11 +315,16 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
   };
 
   const handleToggleActive = async (cap: CaptainProfile) => {
+    setActivationError('');
     if (cap.isActive) {
       setDeactivateTarget(cap);
       return;
     }
-    await updateAdminCaptain(cap.id, { isActive: true });
+    const result = await updateAdminCaptain(cap.id, { isActive: true });
+    if (!result.ok) {
+      setActivationError(result.error ?? t('admin.approvalFailed'));
+      return;
+    }
     refreshAdminData();
   };
 
@@ -338,6 +345,14 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
     setWaResponse(resp);
     setWaBusy(false);
   };
+
+  if (adminAuth.envManaged && !adminAuth.configured) {
+    return (
+      <p role="alert" className="max-w-md mx-auto my-8 p-4 rounded-lg bg-status-full-container text-on-status-full-container">
+        {t('admin.unavailable')}
+      </p>
+    );
+  }
 
   // Require Admin Sign-In / First-Run Setup
   if (!adminAuth.authenticated) {
@@ -786,6 +801,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
             {/* CAPTAINS MANAGEMENT TAB */}
             {dataTab === 'CAPTAINS' && (
               <div className="flex flex-col gap-3">
+                {activationError && <p role="alert" className="text-status-full text-label-sm">{activationError}</p>}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
                     <div className="relative flex-1 min-w-[180px]">
@@ -804,13 +820,14 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                     <select
                       value={capStatusFilter}
                       onChange={(e) =>
-                        setCapStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')
+                        setCapStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'PENDING' | 'INACTIVE')
                       }
                       aria-label="Filter captain status"
                       className="bg-light-surface-container-low border border-light-outline-variant rounded-sm px-2.5 py-1.5 text-label-sm text-light-on-surface"
                     >
                       <option value="ALL">{t('common.all')}</option>
                       <option value="ACTIVE">{t('common.active')}</option>
+                      <option value="PENDING">{t('admin.pending')}</option>
                       <option value="INACTIVE">{t('common.inactive')}</option>
                     </select>
                     <select
@@ -872,7 +889,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                                   : 'bg-status-full-container text-on-status-full-container'
                               }`}
                             >
-                              {cap.isActive ? t('common.active') : t('common.inactive')}
+                              {cap.approvalPending ? t('admin.pending') : cap.isActive ? t('common.active') : t('common.inactive')}
                             </span>
                             <span className="text-[11px] text-light-on-surface-variant">
                               {cap.availabilityStatus.replace('_', ' ')}
@@ -905,7 +922,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                                   : 'bg-status-free text-on-status-free hover:bg-light-primary'
                               }`}
                             >
-                              {cap.isActive ? t('admin.deactivate') : t('admin.activate')}
+                              {cap.approvalPending ? t('admin.approve') : cap.isActive ? t('admin.deactivate') : t('admin.activate')}
                             </button>
                           </div>
                         </td>
@@ -965,7 +982,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                               {bkg.id} · {bkg.vehicleReg}
                             </p>
                             <p className="text-[11px] text-light-on-surface-variant">
-                              {bkg.driverName} · ₹{bkg.amountInr} ({bkg.paymentStatus})
+                              {bkg.driverName} · {t('booking.demoPayment')} · ₹{bkg.amountInr} ({bkg.paymentStatus})
                             </p>
                           </td>
                           <td className="py-2.5 pr-3 text-body-md text-light-on-surface whitespace-nowrap">
@@ -1404,7 +1421,7 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
                   checked={editActive}
                   onChange={(e) => setEditActive(e.target.checked)}
                 />
-                <span>{t('common.active')}</span>
+                <span>{editTarget.approvalPending ? t('admin.approve') : t('common.active')}</span>
               </label>
 
               {capModalError && (

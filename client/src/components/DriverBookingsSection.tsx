@@ -182,7 +182,7 @@ export function DriverBookingsSection({
                   <p className="text-label-sm text-[var(--pe-ink-muted)] tabular-nums">
                     {formatSlot(bkg.startTime)} → {formatSlot(bkg.endTime)} (
                     {formatDurationLabel(bkg.durationMinutes)}) ·{' '}
-                    <strong className="text-[var(--pe-ink)]">₹{bkg.amountInr}</strong>
+                    {t('booking.demoPayment')} <strong className="text-[var(--pe-ink)]">₹{bkg.amountInr}</strong>
                     {remainingMin > 0 &&
                     (bkg.status === 'CONFIRMED' ||
                       bkg.status === 'AWAITING_VERIFICATION' ||
@@ -254,7 +254,7 @@ export function DriverBookingsSection({
                       }}
                       className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#dc2626] text-white text-label-sm font-semibold hover:bg-[#b91c1c] tabular-nums disabled:opacity-50"
                     >
-                      {t('penalty.payBtn', { amount: bkg.penaltyInr })}
+                      {t('penalty.payBtn', { amount: bkg.penaltyInr })} · {t('booking.demoPayment')}
                     </button>
                   )}
 

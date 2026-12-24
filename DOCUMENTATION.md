@@ -29,9 +29,9 @@ The result is a real-time digital-twin map showing drivers where parking is **op
 | **Icons & QR** | `lucide-react`, `qrcode`, `html5-qrcode` | Clean UI icons, downloadable PNG QR passes, live camera/image QR scanning |
 | **Interactive Map** | Leaflet.js + `react-leaflet` + OpenStreetMap tiles | Zero-API-key interactive map with thick lane polylines, pulsing markers, and popups |
 | **Backend API** | Express 4 (`server/src/index.ts`) | REST API, RBAC enforcement, SSE stream (local), serverless adapter (`api/index.ts` on Vercel) |
-| **Database** | **Supabase Postgres 17** (`@supabase/supabase-js` in `server/src/db.ts`) | 13 tables with Row Level Security (RLS) enabled; replaces local SQLite & JSON |
+| **Database** | **Supabase Postgres 17** (`@supabase/supabase-js` in `server/src/db.ts`) | 14 tables with Row Level Security (RLS) enabled; replaces local SQLite & JSON |
 | **Real-Time Sync** | SSE (`GET /api/stream`) + automatic `5s` polling fallback | Instant SSE push locally; seamless `/api/state` polling on Vercel serverless |
-| **Phone Auth OTP** | Firebase Authentication (Client SDK) + `firebase-admin` / `jose` JWKS | Live SMS OTP login for registered Captains, with Preview OTP (Demo) fallback |
+| **Phone Auth OTP** | Firebase Authentication (Client SDK) + `firebase-admin` / `jose` JWKS | SMS sign-in for approved Captains. OTP previews require explicit demo mode |
 | **Hosting** | **Vercel** (`vercel.json` + `api/index.ts`) | Static Vite SPA (`client/dist`) + Node.js Express Serverless Function (`/api/*`) |
 | **i18n** | Custom React Context (`client/src/i18n/`) | Full English, हिन्दी, and मराठी translations persisted in `localStorage` |
 
@@ -62,7 +62,8 @@ Metrothon/
 ├── supabase/
 │   ├── config.jsonc
 │   └── migrations/
-│       └── 20261219061627_init_gullypass_schema.sql
+│       ├── 20261219061627_init_gullypass_schema.sql
+│       └── 20261224090000_phase1_security.sql
 ├── scripts/
 │   └── dev.mjs                  # Unified local dev launcher (Vite + Express)
 ├── vercel.json                  # Vercel build, function bundling & SPA/API rewrites
@@ -96,7 +97,7 @@ Metrothon/
 │  • Operations: captains, otp_challenges, captain_sessions,            │
 │                admin_credentials, admin_sessions, bookings,           │
 │                parking_records, audit_logs                            │
-│  • RLS enabled on all 13 tables (anon & authenticated revoked)        │
+│  • RLS enabled on all 14 tables (anon & authenticated revoked)        │
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -157,10 +158,10 @@ Occupancy Score =
 
 1. **Driver View (`/`)**: Area/vehicle filters, live Leaflet map, Bento Grid KPIs, Odd/Even calendar, lane details drawer, 60m check-in, slot reservation with QR Pass PNG, and **My Bookings** (arrival, completion, cancellation, penalty payment).
 2. **Lane Captain View (`/captain/login`, `/captain`)**:
-   - Register or sign in via **Firebase Phone Auth (SMS OTP)** or **Preview OTP (Demo)** fallback.
+   - Self-registration starts a pending application. An admin must select **Approve** in the Captains tab before the Captain can sign in via Firebase or the SMS gateway. Admin-created accounts start approved.
    - Strictly scoped to `assignedLaneId`: 1-tap `EMPTY` / `HALF` / `FULL` reporting, availability toggle (`ON_DUTY` / `ON_BREAK` / `OFF_DUTY`), **QR Scanner** (`html5-qrcode` camera + image upload + manual token) to verify/approve/start/reject/complete bookings, 7-day lane history, and weekly ₹50 reward tracker.
 3. **Traffic Police / Admin Console (`/admin`)**:
-   - First-run passcode setup (min 6 chars, or overridden by `ADMIN_PASSCODE` env var).
+   - Production and Vercel require `ADMIN_PASSCODE`. First-run setup is available in local development without a configured passcode.
    - Live KPIs, global **Odd/Even Parity Toggle** (`AUTO` / `ODD` / `EVEN`), Captain management (add, edit, reassign, activate/deactivate), Booking & Penalty management (waive or simulate expiry), Audit Log, and Demo Reset.
 4. **Split-Screen Demo (`/demo`)**: Side-by-side Driver, Captain, and Admin views for live demonstrations.
 
@@ -199,20 +200,21 @@ CONFIRMED
 
 ## 6. Database Schema (Supabase Postgres)
 
-Defined in `supabase/migrations/20261219061627_init_gullypass_schema.sql` with **Row Level Security enabled** on all 13 tables and `anon`/`authenticated` privileges revoked (all access goes through the Express backend using `SUPABASE_SECRET_KEY`):
+Defined in `supabase/migrations/` with **Row Level Security enabled** on all 14 tables and `anon`/`authenticated` privileges revoked (all access goes through the Express backend using `SUPABASE_SECRET_KEY`):
 
 | Table | Purpose |
 | --- | --- |
 | `public.lanes` | 8 Nagpur side lanes, coordinates, capacities, Odd/Even rules, latest Captain status |
-| `public.check_ins` | Active 60-minute driver check-ins (`expires_at`) |
-| `public.system_events` | Live activity feed events (latest 80) |
+| `public.check_ins` | Active 60-minute check-ins and SHA-256 checkout token hashes |
+| `public.system_events` | Latest 80 events explicitly marked public. Older unreviewed messages remain private |
 | `public.app_settings` | Global `parity_override` (`AUTO`/`ODD`/`EVEN`), weekly target & reward amount |
 | `public.reward_claims` | Captain weekly recharge reward claims |
 | `public.captains` | Registered Lane Captains, masked/contact info, assigned lane, shift, active & availability flags |
+| `public.auth_rate_limits` | Shared 10-minute counters for sign-in and OTP requests |
 | `public.otp_challenges` | Scrypt-hashed 6-digit OTPs (5-min TTL, 30s cooldown, max 5 attempts) |
 | `public.captain_sessions` | SHA-256 hashed Bearer session tokens (24-hour TTL) |
-| `public.admin_credentials` | Single-row scrypt-hashed Admin passcode (overridden by `ADMIN_PASSCODE` env var if set) |
-| `public.admin_sessions` | SHA-256 hashed Admin Bearer session tokens (24-hour TTL) |
+| `public.admin_credentials` | Local first-run admin passcode hash |
+| `public.admin_sessions` | 24-hour session token hashes, bound to the environment passcode when configured |
 | `public.bookings` | Reservations, SHA-256 QR token hash, status lifecycle, Captain verification, penalty fields |
 | `public.parking_records` | Operational log (`REPORT`, `CHECKIN`, `CHECKOUT`, `AUTO_EXPIRE`) — auto-purged after **7 days** |
 | `public.audit_logs` | Security & operational audit trail across `DRIVER`, `CAPTAIN`, `ADMIN`, and `SYSTEM` |
@@ -225,11 +227,11 @@ Defined in `supabase/migrations/20261219061627_init_gullypass_schema.sql` with *
 | --- | --- | --- | --- |
 | **Health & State** | `GET /api/health` | Public | Verify Supabase connection & lane count |
 | | `GET /api/stream` | Public | Real-time SSE stream (closes after 1 event on Vercel; client falls back to 5s polling) |
-| | `GET /api/state` | Public | Full snapshot JSON (lanes, KPIs, parity, check-ins, events) |
+| | `GET /api/state` | Public | Public lanes, KPIs, parity, check-ins, events and reward claims without phone numbers |
 | | `GET /api/lanes?area=` | Public | Filter computed lane list by area |
 | **Operations** | `POST /api/report` | Captain | Update assigned lane status (`EMPTY`/`HALF`/`FULL`) |
-| | `POST /api/checkin` | Public | Start 60-minute passive driver check-in |
-| | `POST /api/checkout` | Public | Release active check-in spot immediately |
+| | `POST /api/checkin` | Public | Start a 60-minute pass and set a private HttpOnly cookie scoped to checkout |
+| | `POST /api/checkout` | Checkout cookie | Release the matching unexpired pass using its `checkInId` |
 | | `POST /api/whatsapp` | Public | Nearest legal lane lookup + Google Maps link |
 | **Bookings** | `GET /api/bookings/availability` | Public | Check slot capacity, parity legality, and ₹ charge |
 | | `POST /api/bookings` | Public | Create reservation (returns `402` if unpaid penalty) |
@@ -238,10 +240,10 @@ Defined in `supabase/migrations/20261219061627_init_gullypass_schema.sql` with *
 | | `POST /api/bookings/:id/cancel` | QR Token | Cancel reservation and release slot |
 | | `POST /api/bookings/:id/complete` | QR/Captain/Admin | Complete parking and apply overstay penalty if late |
 | | `POST /api/bookings/:id/pay-penalty` | QR Token | Mark unpaid expiry/overstay penalty as `PAID` |
-| **Captain Auth & QR** | `POST /api/captain/register` | Public | Register a new Lane Captain |
+| **Captain Auth & QR** | `POST /api/captain/register` | Public | Apply for admin approval as a Lane Captain |
 | | `GET /api/captain/mobile-check` | Public | Pre-check if mobile is registered & active |
 | | `POST /api/captain/auth/firebase` | Public | Exchange Firebase Phone Auth ID token for session |
-| | `POST /api/captain/otp/send` | Public | Send 6-digit OTP (SMS webhook or preview fallback) |
+| | `POST /api/captain/otp/send` | Public | Send a 6-digit OTP through the configured gateway or explicitly enabled demo mode |
 | | `POST /api/captain/otp/verify` | Public | Verify OTP and issue 24h Bearer session |
 | | `GET /api/captain/me` | Captain | Current Captain profile (masked mobile) |
 | | `POST /api/captain/logout` | Captain | Revoke session token |
@@ -254,11 +256,11 @@ Defined in `supabase/migrations/20261219061627_init_gullypass_schema.sql` with *
 | | `POST /api/admin/claim` | Captain | Record weekly ₹50 reward claim |
 | **Records & Admin** | `GET /api/parking-records` | Captain / Admin | 7-day parking records (lane-scoped for Captains) |
 | | `GET /api/admin/auth/status` | Public | Check if Admin passcode is configured/authenticated |
-| | `POST /api/admin/auth/setup` | Public (1st run) | Set initial Admin passcode (min 6 chars) |
+| | `POST /api/admin/auth/setup` | Development only | Set initial Admin passcode (min 6 chars) |
 | | `POST /api/admin/auth/login` | Public | Sign in to Admin session |
 | | `POST /api/admin/auth/logout` | Admin | Revoke Admin session |
 | | `GET/POST /api/admin/captains` | Admin | List or add Captains |
-| | `PATCH /api/admin/captains/:id` | Admin | Edit, reassign, or activate/deactivate Captain |
+| | `PATCH /api/admin/captains/:id` | Admin | Approve, edit, reassign, activate or deactivate a Captain |
 | | `GET /api/admin/bookings` | Admin | List all bookings across all lanes |
 | | `POST /api/admin/bookings/:id/waive-penalty` | Admin | Waive an unpaid penalty |
 | | `POST /api/admin/bookings/:id/simulate-expiry` | Admin | Force overdue expiry to demonstrate penalty flow |
@@ -269,6 +271,15 @@ Defined in `supabase/migrations/20261219061627_init_gullypass_schema.sql` with *
 ---
 
 ## 8. Local Setup, Running & Deployment
+
+### Deploying the security changes
+
+1. Apply `supabase/migrations/20261224090000_phase1_security.sql` after the initial schema and before deploying this server. The server needs the new columns and the `consume_auth_attempt` function. Existing Captains retain their account status. Check-ins created before the migration expire normally and have no manual checkout credential.
+2. Set `ADMIN_PASSCODE` on the server for each Vercel deployment. Admin access stays disabled if the passcode is missing. Admins must sign in again after this update and whenever the passcode changes.
+3. Keep `DEMO_MODE` disabled on a live database. An isolated demo can enable previews with `DEMO_MODE=true` and no `SMS_WEBHOOK_URL`. Anyone who knows an approved Captain’s mobile number can sign in with preview codes. A configured webhook takes precedence and delivery failures return an error. The **Demo payment** label applies independently of OTP mode. Confirming a booking records it as paid without moving money.
+4. Serve the client and API from the same HTTPS origin. The browser retains a separate, short-lived HttpOnly cookie for each pass. Losing the cookie leaves the pass to expire automatically.
+
+The API allows five admin login attempts per IP every ten minutes. The SMS endpoint and Firebase registration check share limits of five requests per mobile number and 15 per IP over ten minutes. OTP verification allows ten attempts per mobile number and 30 per IP over ten minutes, with five attempts per challenge. Firebase token exchange allows 30 attempts per IP over ten minutes. Rate-limited requests return HTTP 429 with a `Retry-After` header. Firebase handles its own direct SMS traffic. On Vercel the API uses the [Vercel forwarding header](https://vercel.com/docs/headers/request-headers#x-vercel-forwarded-for) for the IP limit. The migration restricts [function execution](https://supabase.com/docs/guides/database/functions#function-privileges) to the server role.
 
 ### Environment Variables (`.env`)
 
@@ -284,8 +295,10 @@ SUPABASE_PUBLISHABLE_KEY=sb_publishable_UV8cj8ooGu1N314fVAJdfw_g8aHzYTY
 SUPABASE_JWKS_URL=https://amwiroofowqszornbhmf.supabase.co/auth/v1/.well-known/jwks.json
 SUPABASE_SECRET_KEY=   # Get from Supabase Dashboard -> Settings -> API Keys
 
-# Optional overrides
+# Required for production admin access
 ADMIN_PASSCODE=        # If unset, Admin Dashboard offers first-run setup
+
+# Optional server-side SMS gateway
 SMS_WEBHOOK_URL=       # Optional SMS gateway for non-Firebase OTP fallback
 SMS_API_KEY=
 ```
@@ -298,6 +311,9 @@ npm install
 
 # Run full-stack dev mode (Vite on :5173 + Express API on :3000)
 npm run dev
+
+# Run the isolated security regression tests
+npm run test:security
 
 # Typecheck both client and server
 npm run lint

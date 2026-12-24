@@ -13,14 +13,18 @@ import type {
   DriverLocalBooking,
   ParityOverride,
   ParkingRecord,
+  PublicCheckIn,
   ServerStateSnapshot,
   TelecomOperator,
   VehicleType,
   WhatsAppRequest,
   WhatsAppResponse,
 } from '../../../shared/types';
+import { useI18n } from '../i18n';
 
-const MY_CHECKIN_KEY = 'gullypass_my_checkin_id';
+// Only the public pass ID belongs in storage. The browser sends the HttpOnly
+// checkout credential automatically, scoped to /api/checkout.
+const MY_CHECKIN_KEY = 'gullypass_my_checkin_id_v2';
 const MY_BOOKINGS_KEY = 'gullypass_driver_bookings_v1';
 
 export interface SendOtpResult {
@@ -73,7 +77,7 @@ interface GullyPassContextValue {
   connected: boolean;
   loading: boolean;
   error: string | null;
-  myCheckIn: ActiveCheckIn | null;
+  myCheckIn: PublicCheckIn | null;
   myBookings: DriverLocalBooking[];
   captain: CaptainProfile | null;
   adminAuth: AdminAuthStatus;
@@ -83,7 +87,7 @@ interface GullyPassContextValue {
   // Captain auth & lane actions
   sendCaptainOtp: (mobile: string) => Promise<SendOtpResult>;
   verifyCaptainOtp: (mobile: string, otp: string) => Promise<VerifyOtpResult>;
-  checkCaptainMobile: (mobile: string) => Promise<{ ok: boolean; registered: boolean; active: boolean; error?: string }>;
+  checkCaptainMobile: (mobile: string) => Promise<{ ok: boolean; registered: boolean; active: boolean; approvalPending?: boolean; error?: string }>;
   verifyCaptainFirebaseToken: (idToken: string) => Promise<VerifyOtpResult & { notRegistered?: boolean }>;
   registerCaptain: (input: CaptainRegistrationInput) => Promise<RegisterCaptainResult>;
   logoutCaptain: () => Promise<void>;
@@ -182,6 +186,14 @@ function writeStoredBookings(bookings: DriverLocalBooking[]): void {
 }
 
 export function GullyPassProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  const authError = useCallback((data: { approvalPending?: boolean; code?: string; retryAfterSec?: number; error?: string }) => {
+    if (data.approvalPending) return t('captainLogin.pending');
+    if (data.code === 'SMS_UNAVAILABLE') return t('captainLogin.smsUnavailable');
+    if (data.retryAfterSec) return t('common.rateLimit', { sec: data.retryAfterSec });
+    return data.error;
+  }, [t]);
+
   const [state, setState] = useState<ServerStateSnapshot | null>(null);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -194,8 +206,9 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
   const [captainToken, setCaptainToken] = useState<string | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminAuth, setAdminAuth] = useState<AdminAuthStatus>({
-    configured: false,
-    envManaged: false,
+    // Never offer setup until the server explicitly allows it.
+    configured: true,
+    envManaged: true,
     authenticated: false,
   });
 
@@ -372,7 +385,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        return { ok: false, error: data?.error ?? 'Could not send OTP.', notRegistered: Boolean(data?.notRegistered) };
+        return { ok: false, error: authError(data) ?? 'Could not send OTP.', notRegistered: Boolean(data?.notRegistered) };
       }
       return {
         ok: true,
@@ -384,7 +397,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     } catch {
       return { ok: false, error: 'Network error while requesting OTP.' };
     }
-  }, []);
+  }, [authError]);
 
   const verifyCaptainOtp = useCallback(
     async (mobile: string, otp: string): Promise<VerifyOtpResult> => {
@@ -395,7 +408,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ mobile, otp }),
         });
         const data = await res.json();
-        if (!res.ok) return { ok: false, error: data?.error ?? 'OTP verification failed.' };
+        if (!res.ok) return { ok: false, error: authError(data) ?? 'OTP verification failed.' };
         setCaptainToken(data.token);
         setCaptain(data.captain);
         showToast(`Signed in as ${data.captain.fullName} (${data.captain.badgeId}).`, 'success');
@@ -404,7 +417,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'Network error while verifying OTP.' };
       }
     },
-    [showToast]
+    [authError, showToast]
   );
 
   const registerCaptain = useCallback(
@@ -417,13 +430,12 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         });
         const data = await res.json();
         if (!res.ok) return { ok: false, error: data?.error ?? 'Registration failed.' };
-        showToast(`Captain registered (${data.captain.badgeId}). Sign in with OTP.`, 'success');
         return { ok: true, captain: data.captain, message: data.message };
       } catch {
         return { ok: false, error: 'Network error while registering captain.' };
       }
     },
-    [showToast]
+    []
   );
 
   const logoutCaptain = useCallback(async () => {
@@ -676,7 +688,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         });
         const data = await res.json();
         if (!res.ok) {
-          showToast(data?.error ?? 'Could not check out.', 'error');
+          showToast(res.status === 403 ? t('driver.checkoutDenied') : data?.error ?? 'Could not check out.', 'error');
           return false;
         }
         setState(data.state);
@@ -691,7 +703,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [myCheckInId, showToast]
+    [myCheckInId, showToast, t]
   );
 
   const checkBookingAvailability = useCallback(
@@ -858,16 +870,17 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     try {
       const res = await fetch(`/api/captain/mobile-check?mobile=${encodeURIComponent(mobile)}`);
       const data = await res.json();
-      if (!res.ok) return { ok: false, registered: false, active: false, error: data?.error };
+      if (!res.ok) return { ok: false, registered: false, active: false, error: authError(data) };
       return {
         ok: true,
         registered: Boolean(data.registered),
         active: Boolean(data.active),
+        approvalPending: Boolean(data.approvalPending),
       };
     } catch {
       return { ok: false, registered: false, active: false, error: 'Network error checking registration.' };
     }
-  }, []);
+  }, [authError]);
 
   const verifyCaptainFirebaseToken = useCallback(
     async (idToken: string): Promise<VerifyOtpResult & { notRegistered?: boolean }> => {
@@ -881,7 +894,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         if (!res.ok) {
           return {
             ok: false,
-            error: data?.error ?? 'Firebase OTP verification failed.',
+            error: authError(data) ?? 'Firebase OTP verification failed.',
             notRegistered: Boolean(data?.notRegistered),
           };
         }
@@ -893,7 +906,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'Network error verifying Firebase token.' };
       }
     },
-    [showToast]
+    [authError, showToast]
   );
 
   const payBookingPenalty = useCallback(
@@ -999,7 +1012,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ passcode }),
       });
       const data = await res.json();
-      if (!res.ok) return { ok: false, error: data?.error ?? 'Invalid passcode.' };
+      if (!res.ok) return { ok: false, error: authError(data) ?? 'Invalid passcode.' };
       setAdminToken(data.token);
       setAdminAuth((prev) => ({ ...prev, configured: true, authenticated: true }));
       showToast('Signed in to Admin Dashboard.', 'success');
@@ -1007,7 +1020,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     } catch {
       return { ok: false, error: 'Network error signing in.' };
     }
-  }, [showToast]);
+  }, [authError, showToast]);
 
   const logoutAdmin = useCallback(async () => {
     try {

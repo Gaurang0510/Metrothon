@@ -294,7 +294,7 @@ export function CaptainQrScanner({ onVerifiedChange }: { onVerifiedChange?: () =
               <p className="text-light-on-surface">{verifiedBooking.laneName}</p>
             </div>
             <div>
-              <span className="text-light-on-surface-variant">Payment</span>
+              <span className="text-light-on-surface-variant">{t('booking.demoPayment')}</span>
               <p className="text-light-on-surface font-semibold">
                 {verifiedBooking.paymentStatus} · ₹{verifiedBooking.amountInr}
               </p>

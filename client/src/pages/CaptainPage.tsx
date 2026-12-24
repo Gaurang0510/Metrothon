@@ -605,7 +605,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
                         {bkg.vehicleReg} ({bkg.vehicleType})
                       </p>
                       <p className="text-label-sm text-light-on-surface-variant">
-                        {bkg.driverName} · ₹{bkg.amountInr}
+                        {bkg.driverName} · {t('booking.demoPayment')} · ₹{bkg.amountInr}
                       </p>
                     </td>
                     <td className="py-2.5 pr-3 text-label-sm text-light-on-surface-variant whitespace-nowrap tabular-nums">

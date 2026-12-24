@@ -253,7 +253,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                   </p>
                 </div>
                 <div>
-                  <span className="text-[#64748b]">{t('booking.totalPaidDemo')}</span>
+                  <span className="text-[#64748b]">{t('booking.demoPayment')}</span>
                   <p className="font-mono text-[#087f5b] font-semibold mt-0.5">
                     ₹{confirmed.amountInr} · {confirmed.paymentStatus}
                   </p>
@@ -450,7 +450,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
 
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#e5eae7]">
                     <div>
-                      <span className="text-[11px] text-[#64748b] block">{t('booking.totalPayable')}</span>
+                      <span className="text-[11px] text-[#64748b] block">{t('booking.demoPayment')}</span>
                       <span className="font-mono text-title-lg font-bold text-[#102a2a] tabular-nums">
                         ₹{estimatedCharge}
                       </span>
@@ -571,7 +571,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                       <span className="font-mono">₹0</span>
                     </div>
                     <div className="border-t border-[#e5eae7] pt-2 flex items-center justify-between text-[#102a2a] font-bold text-label-md">
-                      <span>{t('booking.totalPayable')}</span>
+                      <span>{t('booking.demoPayment')}</span>
                       <span className="font-mono tabular-nums text-[#087f5b]">
                         ₹{estimatedCharge}
                       </span>
