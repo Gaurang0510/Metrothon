@@ -446,4 +446,12 @@ export const mr: Record<TranslationKey, string> = {
   'voice.askVehicle': 'दुचाकी की चारचाकी?',
   'voice.askArea': 'तुमच्या जवळ की सीताबर्डी?',
   'voice.answerSpoken': '{lane} येथे पार्क करा, {dist} मीटर अंतरावर, सुमारे {spots} जागा मोकळ्या आहेत.',
+
+  'impact.title': 'लाइव्ह पायलट प्रभाव',
+  'impact.sampleBadge': 'नमुना डेटा',
+  'impact.checkInsToday': 'आजचे चेक-इन',
+  'impact.lanesUsed': 'आज वापरलेल्या लेन',
+  'impact.freeSpotsFound': 'सध्या मोफत पार्किंग जागा',
+  'impact.carsGuided': 'साइड लेनकडे वळवलेल्या गाड्या',
+  'impact.pilotMeasure': 'प्रत्यक्ष पायलटमध्ये, अंमलबजावणीपूर्वी आणि नंतर शोधण्याचा वेळ व मुख्य रस्त्यावरील गर्दी मोजली जाईल.',
 };

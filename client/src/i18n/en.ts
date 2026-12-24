@@ -469,6 +469,15 @@ export const en = {
   'voice.askVehicle': 'Two-wheeler or four-wheeler?',
   'voice.askArea': 'Near you or Sitabuldi?',
   'voice.answerSpoken': 'Park at {lane}, {dist} meters away, about {spots} spots open.',
+
+  // Step 9: Impact panel
+  'impact.title': 'Live Pilot Impact',
+  'impact.sampleBadge': 'Sample data',
+  'impact.checkInsToday': 'Check-ins today',
+  'impact.lanesUsed': 'Lanes used today',
+  'impact.freeSpotsFound': 'Free spots available now',
+  'impact.carsGuided': 'Cars guided to side lanes',
+  'impact.pilotMeasure': 'In a live city pilot, search time (GPS entry-to-park) and main-street double-parking counts would be measured before and after rollout.',
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -446,4 +446,12 @@ export const hi: Record<TranslationKey, string> = {
   'voice.askVehicle': 'दोपहिया या चारपहिया?',
   'voice.askArea': 'आपके पास या सीताबर्डी?',
   'voice.answerSpoken': '{lane} पर पार्क करें, {dist} मीटर दूर, लगभग {spots} जगह खाली है।',
+
+  'impact.title': 'लाइव पायलट प्रभाव',
+  'impact.sampleBadge': 'नमूना डेटा',
+  'impact.checkInsToday': 'आज के चेक-इन',
+  'impact.lanesUsed': 'आज उपयोग की गई लेन',
+  'impact.freeSpotsFound': 'अभी मुफ़्त पार्किंग जगह',
+  'impact.carsGuided': 'साइड लेन में भेजी गई गाड़ियाँ',
+  'impact.pilotMeasure': 'असली पायलट में, रोलआउट से पहले और बाद में खोजने का समय और मुख्य सड़क की भीड़ मापी जाएगी।',
 };

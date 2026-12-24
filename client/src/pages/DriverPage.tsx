@@ -37,6 +37,7 @@ import { ReserveSlotModal } from '../components/ReserveSlotModal';
 import { HowItWorksModal } from '../components/HowItWorksModal';
 import { LanePhotoGallery } from '../components/LanePhotoGallery';
 import { VoiceAssistantBar } from '../components/VoiceAssistantBar';
+import { ImpactPanel } from '../components/ImpactPanel';
 import { DriverBookingsSection } from '../components/DriverBookingsSection';
 import { LaneStatusPill, OccupancyBar } from '../components/ui/StatusPill';
 import { FeeBadge } from '../components/ui/FeeBadge';
@@ -1703,13 +1704,16 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
       {/* Reservations & QR Passes */}
       {!compact && showMore && (
-        <DriverBookingsSection
+        <>
+          <ImpactPanel state={state} />
+          <DriverBookingsSection
           nowMs={nowMs}
           onShowOnMap={(laneId) => {
             handleSelectLane(laneId, true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         />
+        </>
       )}
 
       <ReserveSlotModal
