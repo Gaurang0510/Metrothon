@@ -9,7 +9,7 @@ import { GullyPassDB } from '../src/db.ts';
 // Never use configured credentials, SMS providers or the configured database in tests.
 const testEnv = {
   NODE_ENV: 'production', VERCEL: '1', VERCEL_ENV: 'production',
-  ADMIN_PASSCODE: '', DEMO_MODE: '', SMS_WEBHOOK_URL: '', SMS_API_KEY: '',
+  ADMIN_PASSCODE: '', DEMO_MODE: '', ALLOW_PREVIEW_OTP: '', SMS_WEBHOOK_URL: '', SMS_API_KEY: '',
 };
 Object.assign(process.env, testEnv);
 const { createApp } = await import('../src/index.ts');
@@ -164,7 +164,7 @@ test('production blocks setup and database passcodes, and binds sessions to the 
 
 test('self-registered Captains need admin approval for OTP, reporting and QR routes', async t => {
   const { api, rows } = await setup(t);
-  process.env.DEMO_MODE = 'true';
+  Object.assign(process.env, { NODE_ENV: 'development', VERCEL: '', VERCEL_ENV: '', ALLOW_PREVIEW_OTP: 'true' });
   const result = await api('captain/register', { ...registration, isActive: true, approvalPending: false });
   assert.equal(result.status, 201);
   const { id, isActive, approvalPending } = result.data.captain;
@@ -197,17 +197,17 @@ test('self-registered Captains need admin approval for OTP, reporting and QR rou
   assert.equal((await api('report', { laneId, status: 'EMPTY' }, captain)).status, 401);
 });
 
-test('missing or failed SMS never reveals an OTP, even if demo mode and a broken gateway coexist', async t => {
+test('missing or failed SMS never reveals an OTP, even if ALLOW_PREVIEW_OTP and a broken gateway coexist', async t => {
   const { api, rows } = await setup(t);
   rows.captains.push({ mobile, is_active: true, approval_pending: false });
   const send = () => api('captain/otp/send', { mobile });
-  for (const mode of ['', 'TRUE']) {
-    process.env.DEMO_MODE = mode;
+  for (const mode of ['', 'TRUE', 'true']) {
+    process.env.ALLOW_PREVIEW_OTP = mode;
     const missing = await send();
     assert.equal(missing.status, 503);
     assert.equal('previewOtp' in missing.data, false);
   }
-  process.env.DEMO_MODE = 'true';
+  Object.assign(process.env, { NODE_ENV: 'development', VERCEL: '', VERCEL_ENV: '', ALLOW_PREVIEW_OTP: 'true' });
   let status = 503;
   process.env.SMS_WEBHOOK_URL = await listen(t, createServer((_req, res) => {
     res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -275,4 +275,20 @@ test('production ignores an existing local setup and its session', async t => {
   process.env.ADMIN_PASSCODE = randomBytes(24).toString('hex');
   assert.equal((await api('admin/auth/login', { passcode })).status, 401);
   assert.equal((await api('admin/auth/status', undefined, headers)).data.authenticated, false);
+});
+
+test('public POST endpoints enforce rate limits per device id and IP, and ADMIN_PASSCODE blocks setup in dev', async t => {
+  const { api } = await setup(t);
+  Object.assign(process.env, { NODE_ENV: 'development', VERCEL: '', VERCEL_ENV: '', ADMIN_PASSCODE: 'dev-secret-123' });
+  assert.equal((await api('admin/auth/setup', { passcode: 'another-passcode' })).status, 403);
+
+  const deviceHeaders = { 'x-device-id': 'device-test-123456' };
+  for (let i = 0; i < 15; i++) {
+    const res = await api('checkin', { laneId, vehicleType: '2W' }, deviceHeaders);
+    assert.ok(res.status === 200 || res.status === 409);
+  }
+  const blockedCheckin = await api('checkin', { laneId, vehicleType: '2W' }, deviceHeaders);
+  assert.equal(blockedCheckin.status, 429);
+  assert.equal(blockedCheckin.data.code, 'RATE_LIMITED');
+  assert.ok(Number(blockedCheckin.headers.get('retry-after')) > 0);
 });

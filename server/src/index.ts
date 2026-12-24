@@ -38,7 +38,7 @@ import {
 } from '../../shared/bookings.ts';
 import { createInitialStore } from '../../shared/seedData.ts';
 import { GullyPassDB } from './db.ts';
-import { adminPasscode, captainOtpMode, requestIp, requiresEnvPasscode } from './auth.ts';
+import { adminPasscode, captainOtpMode, requestDeviceId, requestIp, requiresEnvPasscode } from './auth.ts';
 import { getSupabaseEnv, isSupabaseConfigured } from './supabase.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -348,8 +348,28 @@ async function allowAuthAttempt(
 ): Promise<boolean> {
   const ipLimit = { admin: 5, 'otp-send': 15, 'otp-verify': 30, firebase: 30 }[action];
   let wait = await db.consumeAuthAttempt(`${action}:ip:${requestIp(req)}`, ipLimit);
+  const deviceId = requestDeviceId(req);
+  if (!wait && deviceId && (action === 'otp-send' || action === 'firebase')) {
+    wait = await db.consumeAuthAttempt(`${action}:device:${deviceId}`, 10);
+  }
   if (!wait && mobile && /^[6-9]\d{9}$/.test(mobile)) {
     wait = await db.consumeAuthAttempt(`${action}:mobile:${mobile}`, action === 'otp-send' ? 5 : 10);
+  }
+  if (wait) tooManyAttempts(res, wait);
+  return !wait;
+}
+
+async function allowPublicPost(
+  req: Request,
+  res: Response,
+  action: 'checkin' | 'bookings' | 'whatsapp'
+): Promise<boolean> {
+  const ipLimit = { checkin: 20, bookings: 15, whatsapp: 30 }[action];
+  const deviceLimit = { checkin: 15, bookings: 10, whatsapp: 20 }[action];
+  let wait = await db.consumeAuthAttempt(`pub:${action}:ip:${requestIp(req)}`, ipLimit);
+  const deviceId = requestDeviceId(req);
+  if (!wait && deviceId) {
+    wait = await db.consumeAuthAttempt(`pub:${action}:device:${deviceId}`, deviceLimit);
   }
   if (wait) tooManyAttempts(res, wait);
   return !wait;
@@ -607,6 +627,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
   app.post(
     '/api/bookings',
     asyncRoute(async (req: Request, res: Response) => {
+      if (!(await allowPublicPost(req, res, 'bookings'))) return;
       const laneId = sanitizeText(req.body?.laneId, 80);
       const vehicleType = req.body?.vehicleType as VehicleType;
       const vehicleReg = normalizeVehicleReg(String(req.body?.vehicleReg ?? ''));
@@ -1684,6 +1705,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
   app.post(
     '/api/checkin',
     asyncRoute(async (req: Request, res: Response) => {
+      if (!(await allowPublicPost(req, res, 'checkin'))) return;
       await expireStaleCheckIns();
       const laneId = sanitizeText(req.body?.laneId, 80);
       const vehicleType = req.body?.vehicleType as VehicleType;
@@ -1877,6 +1899,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
   app.post(
     '/api/whatsapp',
     asyncRoute(async (req: Request, res: Response) => {
+      if (!(await allowPublicPost(req, res, 'whatsapp'))) return;
       await expireStaleCheckIns();
       const body = (req.body ?? {}) as Partial<WhatsAppRequest>;
       const message = sanitizeText(body.message, 200).toUpperCase();

@@ -27,7 +27,18 @@ export function requestIp(req: Request): string {
   return req.socket.remoteAddress ?? 'unknown';
 }
 
+export function requestDeviceId(req: Request): string {
+  const header = req.get('x-device-id')?.trim();
+  if (header && /^[a-zA-Z0-9_-]{8,64}$/.test(header)) return header;
+  const bodyId = typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim() : '';
+  if (bodyId && /^[a-zA-Z0-9_-]{8,64}$/.test(bodyId)) return bodyId;
+  return '';
+}
+
 export function captainOtpMode(): 'sms_gateway' | 'preview' | null {
   if (process.env.SMS_WEBHOOK_URL?.trim()) return 'sms_gateway';
-  return process.env.DEMO_MODE === 'true' ? 'preview' : null;
+  if (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production') {
+    return null;
+  }
+  return process.env.ALLOW_PREVIEW_OTP === 'true' ? 'preview' : null;
 }

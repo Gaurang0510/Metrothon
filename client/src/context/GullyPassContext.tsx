@@ -21,6 +21,7 @@ import type {
   WhatsAppResponse,
 } from '../../../shared/types';
 import { useI18n } from '../i18n';
+import { getDeviceId } from '../lib/deviceId';
 
 // Only the public pass ID belongs in storage. The browser sends the HttpOnly
 // checkout credential automatically, scoped to /api/checkout.
@@ -380,7 +381,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     try {
       const res = await fetch('/api/captain/otp/send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-device-id': getDeviceId() },
         body: JSON.stringify({ mobile }),
       });
       const data = await res.json();
@@ -657,12 +658,12 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetch('/api/checkin', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-device-id': getDeviceId() },
           body: JSON.stringify({ laneId, vehicleType, driverLabel }),
         });
         const data = await res.json();
         if (!res.ok) {
-          showToast(data?.error ?? 'Unable to check in here.', 'error');
+          showToast(authError(data) ?? 'Unable to check in here.', 'error');
           return null;
         }
         setState(data.state);
@@ -675,7 +676,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         return null;
       }
     },
-    [showToast]
+    [authError, showToast]
   );
 
   const checkOut = useCallback(
@@ -768,11 +769,11 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetch('/api/bookings', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-device-id': getDeviceId() },
           body: JSON.stringify(input),
         });
         const data = await res.json();
-        if (!res.ok) return { ok: false, error: data?.error ?? 'Could not create reservation.' };
+        if (!res.ok) return { ok: false, error: authError(data) ?? 'Could not create reservation.' };
         if (data?.state) setState(data.state);
         const full: DriverLocalBooking = { ...data.booking, qrToken: data.qrToken };
         setMyBookings((prev) => {
@@ -786,7 +787,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'Network error creating booking.' };
       }
     },
-    [showToast]
+    [authError, showToast]
   );
 
   const markBookingArrived = useCallback(
@@ -868,7 +869,9 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
 
   const checkCaptainMobile = useCallback(async (mobile: string) => {
     try {
-      const res = await fetch(`/api/captain/mobile-check?mobile=${encodeURIComponent(mobile)}`);
+      const res = await fetch(`/api/captain/mobile-check?mobile=${encodeURIComponent(mobile)}`, {
+        headers: { 'x-device-id': getDeviceId() },
+      });
       const data = await res.json();
       if (!res.ok) return { ok: false, registered: false, active: false, error: authError(data) };
       return {
@@ -1219,15 +1222,19 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     try {
       const res = await fetch('/api/whatsapp', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-device-id': getDeviceId() },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.retryAfterSec) showToast(authError(data) ?? 'Rate limited.', 'error');
+        return null;
+      }
       return (await res.json()) as WhatsAppResponse;
     } catch {
       return null;
     }
-  }, []);
+  }, [authError, showToast]);
 
   const value: GullyPassContextValue = {
     state,
