@@ -119,7 +119,7 @@ export const en = {
   'captain.empty': 'EMPTY',
   'captain.emptySub': '6+ spots open',
   'captain.half': 'HALF FULL',
-  'captain.halfSub': '2–5 spots left',
+  'captain.halfSub': '1–5 spots open',
   'captain.full': 'FULL',
   'captain.fullSub': 'No spots open',
   'captain.qrScanner': 'Scan Driver QR',
