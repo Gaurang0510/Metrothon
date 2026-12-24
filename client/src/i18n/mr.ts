@@ -433,6 +433,7 @@ export const mr: Record<TranslationKey, string> = {
   'driver.shareWhatsAppMsg': '{lane} ({area}) येथे पार्किंग · {fee}. थेट जागा पहा: {url}',
   'driver.highContrast': 'हाय कॉन्ट्रास्ट / ब्लर नाही',
   'driver.showClosed': 'बंद लेन दाखवा',
+  'driver.searchAndFilters': 'शोध आणि फिल्टर',
   'admin.printQr': 'प्रिंट करण्यायोग्य लेन QR साइनबोर्ड',
   'admin.print': 'QR प्रिंट करा',
 

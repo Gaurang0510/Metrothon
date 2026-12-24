@@ -153,6 +153,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
   const [setupDone, setSetupDone] = useState<boolean>(() => readSetupDone());
   const [pickerStep, setPickerStep] = useState<'LANG' | 'VEHICLE'>('LANG');
   const [showMore, setShowMore] = useState(false);
+  const [searchFiltersOpen, setSearchFiltersOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [voiceAnswer, setVoiceAnswer] = useState<string | null>(null);
   const [highContrast, setHighContrast] = useState<boolean>(() => {
@@ -509,49 +510,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         </div>
       )}
 
-      {/* Mobile Ultra-Compact Live Status Strip (keeps Map & Best Match above the fold!) */}
-      {!compact && (
-        <div className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-card text-[12px] font-semibold text-[var(--pe-ink)] shrink-0">
-            <span className="w-2 h-2 rounded-full bg-[#10b981]" aria-hidden="true" />
-            <strong className="font-mono text-[#10b981] tabular-nums">{totalLegalFree}</strong>
-            <span>{vehicleType} free</span>
-          </span>
-          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-card text-[12px] font-semibold text-[var(--pe-ink)] shrink-0">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-            <span>{t('nav.dayBadge', { parity: t(`parity.${state.effectiveParity}`) })}</span>
-          </span>
-          <span className="inline-flex items-center px-3 py-1.5 rounded-full glass-card font-mono text-[12px] font-semibold text-[var(--pe-ink)] shrink-0">
-            {tariffShort}
-          </span>
-          <button
-            type="button"
-            onClick={handleFindNearest}
-            disabled={locating}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#10b981] text-[#062118] text-[12px] font-bold shrink-0 disabled:opacity-60"
-          >
-            <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{locating ? t('driver.locating') : t('driver.nearest')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={openPermissionsDrawer}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-pill text-[12px] font-semibold text-[var(--pe-ink)] shrink-0"
-          >
-            <Settings2 className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-            <span>{t('driver.permissions')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openTour('driver')}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full glass-pill text-[12px] font-semibold text-[var(--pe-ink)] shrink-0"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#10b981]" aria-hidden="true" />
-            <span>{t('common.guide')}</span>
-          </button>
-        </div>
-      )}
-
       {/* First-load Language & Vehicle Picker */}
       {!compact && !setupDone && (
         <section
@@ -616,54 +574,22 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         </section>
       )}
 
-      {/* One-Answer Hero Card */}
+      {/* One-Answer Hero Card (First & Biggest Element) */}
       {!compact && setupDone && (
         <>
-        <VoiceAssistantBar
-          lastSpokenAnswer={voiceAnswer}
-          onApplySearch={({ area, vehicleType: nextVeh, freeOnly: nextFree, nearMe }) => {
-            setSelectedArea(area);
-            setVehicleType(nextVeh);
-            setFreeOnly(nextFree);
-            if (nearMe) void handleFindNearest();
-            const freePool = state.lanes.filter((l) => l.feeType === 'free');
-            const pool = nextFree ? freePool : state.lanes;
-            const match =
-              recommendBestLane(pool, nextVeh, area, originPoint[0], originPoint[1]) ??
-              recommendBestLane(state.lanes, nextVeh, area, originPoint[0], originPoint[1]);
-            if (match) {
-              setSelectedLaneId(match.id);
-              const spots = nextVeh === '2W' ? match.free2W : match.free4W;
-              const rawDist = laneDistances.get(match.id);
-              setVoiceAnswer(
-                rawDist !== undefined
-                  ? t('voice.answerSpoken', {
-                      lane: getLaneName(match, locale),
-                      dist: Math.round(rawDist),
-                      spots,
-                    })
-                  : t('voice.answerSpokenNoDist', {
-                      lane: getLaneName(match, locale),
-                      spots,
-                    })
-              );
-            }
-          }}
-        />
         <section
           aria-label={t('hero.parkHere')}
-          className="glass-strong rounded-[26px] p-5 sm:p-6 flex flex-col gap-3.5 border border-[#10b981]/30"
+          className="glass-strong rounded-[28px] p-5 sm:p-7 flex flex-col gap-4 border-2 border-[#10b981]/40"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-label-sm text-[var(--pe-ink-muted)]">
               <span className="font-semibold text-[var(--pe-ink)]">
-                {LOCALE_OPTIONS.find((o) => o.code === locale)?.label} ·{' '}
                 {vehicleType === '2W' ? t('picker.twoWheeler') : t('picker.fourWheeler')}
               </span>
               <button
                 type="button"
                 onClick={() => {
-                  setPickerStep('LANG');
+                  setPickerStep('VEHICLE');
                   setSetupDone(false);
                 }}
                 className="min-h-[44px] px-2 text-label-sm font-semibold text-[#10b981] underline"
@@ -675,7 +601,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <div className="flex flex-wrap items-center gap-1.5">
                 <FeeBadge feeType={recommended.feeType} compact />
                 {recommended.feeType === 'free' && (
-                  <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">
                     {t('hero.freePreferred')}
                   </span>
                 )}
@@ -689,22 +615,25 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 <p className="text-label-sm font-bold uppercase tracking-wide text-[#10b981]">
                   {t('hero.parkHere')}
                 </p>
-                <h1 className="font-headline text-2xl sm:text-3xl font-extrabold text-[var(--pe-ink)] mt-0.5 leading-tight">
+                <h1 className="font-headline text-3xl sm:text-4xl font-extrabold text-[var(--pe-ink)] mt-1 leading-tight">
                   {getLaneName(recommended, locale)}
                 </h1>
-                <p className="text-body-md text-[var(--pe-ink-muted)] mt-1.5">
+                <p className="text-body-md text-[var(--pe-ink-soft)] mt-2">
                   {(() => {
                     const heroDist = laneDistances.get(recommended.id);
                     const spotsText = t('hero.aboutSpots', {
                       n: vehicleType === '2W' ? recommended.free2W : recommended.free4W,
                     });
-                    const ageText = formatReportAge(recommended.minutesSinceUpdate, t);
+                    const sourceText =
+                      recommended.dataSource === 'CAPTAIN_REPORT'
+                        ? `${t('hero.confirmedByCaptain')} ${formatReportAge(recommended.minutesSinceUpdate, t)}`
+                        : t('hero.estimatedHour');
                     return heroDist !== undefined
-                      ? `${formatDistance(heroDist)} · ${spotsText} · ${ageText}`
-                      : `${spotsText} · ${ageText}`;
+                      ? `${formatDistance(heroDist)}, ${spotsText}, ${sourceText}`
+                      : `${spotsText}, ${sourceText}`;
                   })()}
                 </p>
-                <div className="mt-2">
+                <div className="mt-2.5">
                   <DataSourceBadge lane={recommended} />
                 </div>
               </div>
@@ -714,7 +643,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   href={recommended.googleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 min-w-[200px] min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 glass-cta text-base font-bold"
+                  className="flex-1 min-w-[220px] min-h-[54px] inline-flex items-center justify-center gap-2 px-6 py-3.5 glass-cta text-lg font-extrabold"
                 >
                   <Navigation className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <span>{t('hero.navigateMaps')}</span>
@@ -722,13 +651,12 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 <button
                   type="button"
                   onClick={() => {
-                    setShowMore(true);
                     setMobileView('MAP');
                     window.setTimeout(() => {
                       document.getElementById('driver-map-section')?.scrollIntoView({ behavior: 'smooth' });
                     }, 80);
                   }}
-                  className="min-h-[48px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full glass-pill text-label-md font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
+                  className="min-h-[54px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full glass-pill text-label-md font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
                 >
                   <MapIcon className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
                   <span>{t('hero.openMap')}</span>
@@ -736,13 +664,12 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 <button
                   type="button"
                   onClick={() => {
-                    setShowMore(true);
                     setMobileView('LIST');
                     window.setTimeout(() => {
                       document.getElementById('driver-lanes-section')?.scrollIntoView({ behavior: 'smooth' });
                     }, 80);
                   }}
-                  className="min-h-[48px] px-3 py-2 text-label-md font-semibold text-[#10b981] underline"
+                  className="min-h-[54px] px-3 py-2 text-label-md font-semibold text-[#10b981] underline"
                 >
                   {t('hero.otherLanes')}
                 </button>
@@ -752,16 +679,25 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             <p className="text-body-md text-[var(--pe-ink-muted)]">{t('driver.noOpenLegal')}</p>
           )}
 
-          <div className="pt-1 border-t border-[var(--pe-border)] flex flex-wrap items-center justify-between gap-2">
-            <p className="text-label-sm text-[var(--pe-ink-muted)] w-full">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#10b981] inline mr-1.5" aria-hidden="true" />
+          <div className="pt-2 border-t border-[var(--pe-border)] flex flex-wrap items-center justify-between gap-2">
+            <p className="text-label-sm text-[var(--pe-ink-soft)] w-full">
+              <ShieldCheck className="w-4 h-4 text-[#10b981] inline mr-1.5" aria-hidden="true" />
               {state.effectiveParity === 'ODD' ? t('rule.oddToday') : t('rule.evenToday')}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSearchFiltersOpen((v) => !v)}
+                aria-expanded={searchFiltersOpen}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)]"
+              >
+                <SlidersHorizontal className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                <span>{t('driver.searchAndFilters')}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowMore((v) => !v)}
-                className="min-h-[44px] inline-flex items-center gap-1.5 text-label-md font-semibold text-[var(--pe-ink)] hover:text-[#10b981]"
+                className="min-h-[44px] inline-flex items-center gap-1.5 text-label-sm font-semibold text-[var(--pe-ink)] hover:text-[#10b981] px-2"
               >
                 <span>{showMore ? t('hero.less') : t('hero.more')}</span>
               </button>
@@ -796,6 +732,38 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             </button>
           </div>
         </section>
+
+        <VoiceAssistantBar
+          lastSpokenAnswer={voiceAnswer}
+          onApplySearch={({ area, vehicleType: nextVeh, freeOnly: nextFree, nearMe }) => {
+            setSelectedArea(area);
+            setVehicleType(nextVeh);
+            setFreeOnly(nextFree);
+            if (nearMe) void handleFindNearest();
+            const freePool = state.lanes.filter((l) => l.feeType === 'free');
+            const pool = nextFree ? freePool : state.lanes;
+            const match =
+              recommendBestLane(pool, nextVeh, area, originPoint[0], originPoint[1]) ??
+              recommendBestLane(state.lanes, nextVeh, area, originPoint[0], originPoint[1]);
+            if (match) {
+              setSelectedLaneId(match.id);
+              const spots = nextVeh === '2W' ? match.free2W : match.free4W;
+              const rawDist = laneDistances.get(match.id);
+              setVoiceAnswer(
+                rawDist !== undefined
+                  ? t('voice.answerSpoken', {
+                      lane: getLaneName(match, locale),
+                      dist: Math.round(rawDist),
+                      spots,
+                    })
+                  : t('voice.answerSpokenNoDist', {
+                      lane: getLaneName(match, locale),
+                      spots,
+                    })
+              );
+            }
+          }}
+        />
         </>
       )}
 
@@ -875,8 +843,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         </div>
       )}
 
-      {/* Frosted Discovery Control Panel */}
-      {!compact && (
+      {/* Search and filters (collapsible below hero) */}
+      {!compact && searchFiltersOpen && (
         <section className="glass-card rounded-[24px] sm:rounded-[26px] p-3.5 sm:p-6 flex flex-col gap-3 sm:gap-4">
           <div className="hidden md:flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
@@ -1400,8 +1368,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         </section>
       )}
 
-      {/* Mobile 1-Tap Best Match Quick Card (zero-scroll booking on phones!) */}
-      {!compact && recommended && (
+      {/* Mobile 1-Tap Best Match Quick Card (only shown before setup completes) */}
+      {!compact && !setupDone && recommended && (
         <section
           aria-label="Best nearby parking"
           className="lg:hidden glass-card rounded-[22px] p-3.5 flex flex-col gap-2.5 !border-[#10b981]/40"

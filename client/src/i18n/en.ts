@@ -455,6 +455,7 @@ export const en = {
   'driver.shareWhatsAppMsg': 'Parking at {lane} ({area}) · {fee}. Live spots: {url}',
   'driver.highContrast': 'High contrast / No blur',
   'driver.showClosed': 'Show closed lanes',
+  'driver.searchAndFilters': 'Search and filters',
   'admin.printQr': 'Printable Lane QR Signboards',
   'admin.print': 'Print QR',
 
