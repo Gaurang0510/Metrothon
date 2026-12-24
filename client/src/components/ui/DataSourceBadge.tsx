@@ -1,6 +1,7 @@
 import { Clock, ShieldCheck } from 'lucide-react';
 import type { ComputedLane } from '../../../../shared/types';
 import { useI18n } from '../../i18n';
+import { formatReportAge } from '../../lib/formatAge';
 
 export function DataSourceBadge({
   lane,
@@ -20,7 +21,9 @@ export function DataSourceBadge({
         }`}
       >
         <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
-        <span>{t('source.confirmed', { min: lane.minutesSinceUpdate })}</span>
+        <span>
+          {t('hero.confirmedByCaptain')} · {formatReportAge(lane.minutesSinceUpdate, t)}
+        </span>
       </span>
     );
   }

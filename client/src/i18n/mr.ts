@@ -204,7 +204,7 @@ export const mr: Record<TranslationKey, string> = {
   'common.checkIn': 'चेक इन',
   'common.of': 'पैकी',
   'common.left': '{min} मि बाकी',
-  'common.ago': '{min} मि पूर्वी',
+  'common.ago': '{min} मि. पूर्वी',
   'common.minWalk': '{min} मि चालणे',
 
   'laneStatus.GREEN': 'भरपूर जागा',
@@ -410,7 +410,13 @@ export const mr: Record<TranslationKey, string> = {
   'howItWorks.line3': '3. आजच्या सम/विषम तारखेच्या नियमामुळे बंद असलेल्या लेन "आज बंद" दिसतात. निघताना "मी निघत आहे" दाबा.',
 
   'source.confirmed': 'लेन कॅप्टनने {min} मि. पूर्वी पुष्टी केली',
-  'source.estimated': 'या तासाचा अंदाज (अलीकडील अहवाल नाही)',
+  'source.estimated': 'अलीकडील अहवाल नाही, या तासाचा अंदाज',
+  'age.justNow': 'आत्ताच',
+  'age.minAgo': '{n} मि. पूर्वी',
+  'age.hoursAgo': '{n} तास पूर्वी',
+  'age.dayAgo': '1 दिवसापूर्वी',
+  'age.daysAgo': '{n} दिवसांपूर्वी',
+  'age.noRecentEstimate': 'अलीकडील अहवाल नाही, या तासाचा अंदाज',
 
   'photos.title': 'लेनचे फोटो',
   'photos.privacyNote': 'फोटोमध्ये कोणाचाही चेहरा किंवा गाडीची नंबर प्लेट दिसू नये.',

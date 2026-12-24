@@ -23,6 +23,7 @@ import type {
 import { useGullyPass } from '../context/GullyPassContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { useI18n } from '../i18n';
+import { formatReportAge } from '../lib/formatAge';
 import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { ClaimRewardModal } from '../components/ClaimRewardModal';
 import { CaptainQrScanner } from '../components/CaptainQrScanner';
@@ -314,7 +315,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
           >
             {justSent
               ? `${t(currentMeta.labelKey)} • ✓`
-              : `${t(currentMeta.labelKey)} • ${assignedLane.minutesSinceUpdate}m ago`}
+              : `${t(currentMeta.labelKey)} • ${formatReportAge(assignedLane.minutesSinceUpdate, t)}`}
           </p>
         </div>
       </section>

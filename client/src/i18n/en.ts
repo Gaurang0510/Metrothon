@@ -213,7 +213,7 @@ export const en = {
   'common.checkIn': 'Check in',
   'common.of': 'of',
   'common.left': '{min}m left',
-  'common.ago': '{min}m ago',
+  'common.ago': '{min} min ago',
   'common.minWalk': '{min} min walk',
 
   // Lane status pills
@@ -430,7 +430,13 @@ export const en = {
 
   // Step 5: Reported vs estimated
   'source.confirmed': 'Confirmed by lane captain {min} min ago',
-  'source.estimated': 'Estimated for this hour (no recent report)',
+  'source.estimated': 'No recent report, estimated for this hour',
+  'age.justNow': 'just now',
+  'age.minAgo': '{n} min ago',
+  'age.hoursAgo': '{n} h ago',
+  'age.dayAgo': '1 day ago',
+  'age.daysAgo': '{n} days ago',
+  'age.noRecentEstimate': 'No recent report, estimated for this hour',
 
   // Step 6: Lane photos & Street View
   'photos.title': 'Lane Photos',

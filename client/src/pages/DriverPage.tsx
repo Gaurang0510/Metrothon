@@ -36,6 +36,7 @@ import { NagpurMap } from '../components/NagpurMap';
 import { ReserveSlotModal } from '../components/ReserveSlotModal';
 import { HowItWorksModal } from '../components/HowItWorksModal';
 import { LanePhotoGallery } from '../components/LanePhotoGallery';
+import { formatReportAge } from '../lib/formatAge';
 import { VoiceAssistantBar } from '../components/VoiceAssistantBar';
 import { ImpactPanel } from '../components/ImpactPanel';
 import { DriverBookingsSection } from '../components/DriverBookingsSection';
@@ -671,7 +672,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   {t('hero.aboutSpots', {
                     n: vehicleType === '2W' ? recommended.free2W : recommended.free4W,
                   })}{' '}
-                  · {t('hero.updatedAgo', { min: recommended.minutesSinceUpdate })}
+                  · {formatReportAge(recommended.minutesSinceUpdate, t)}
                 </p>
                 <div className="mt-2">
                   <DataSourceBadge lane={recommended} />
@@ -797,7 +798,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               title={recommended ? getLaneName(recommended, locale) : t('driver.noOpenLegal')}
               description={
                 recommended
-                  ? `${getAreaLabel(recommended.area, locale)} · ${t('common.minWalk', { min: recommended.walkMinutes })} · ${recommended.confidence}%`
+                  ? `${getAreaLabel(recommended.area, locale)} · ${t('common.minWalk', { min: recommended.walkMinutes })}${
+                      recommended.minutesSinceUpdate <= 60 ? ` · ${recommended.confidence}%` : ''
+                    }`
                   : t('driver.switchAreaHint')
               }
               icon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
@@ -1376,7 +1379,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 {getLaneName(recommended, locale)}
               </h2>
               <p className="text-[12px] text-[var(--pe-ink-muted)] truncate tabular-nums">
-                {getAreaLabel(recommended.area, locale)} · {recommended.walkMinutes}m · {recommended.confidence}%
+                {getAreaLabel(recommended.area, locale)} · {recommended.walkMinutes} min
+                {recommended.minutesSinceUpdate <= 60 ? ` · ${recommended.confidence}%` : ''}
               </p>
             </button>
             <div className="text-right shrink-0">
@@ -1556,12 +1560,20 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     </div>
                     <div className="flex flex-col items-center gap-0.5">
                       <ShieldCheck className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
-                      <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
-                        {lane.confidence}%
-                      </span>
-                      <span className="text-[10px] text-[var(--pe-ink-muted)]">
-                        {t('common.ago', { min: lane.minutesSinceUpdate })}
-                      </span>
+                      {lane.minutesSinceUpdate <= 60 ? (
+                        <>
+                          <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
+                            {lane.confidence}%
+                          </span>
+                          <span className="text-[10px] text-[var(--pe-ink-muted)]">
+                            {formatReportAge(lane.minutesSinceUpdate, t)}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[10px] font-medium text-[var(--pe-ink-muted)] leading-tight">
+                          {t('age.noRecentEstimate')}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -1853,14 +1865,22 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               </div>
 
               <div className="glass-inset rounded-2xl p-4 flex flex-col gap-1 text-label-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--pe-ink-muted)]">{t('driver.signalConfidence')}</span>
-                  <span className="font-mono font-bold text-[var(--pe-ink)]">{detailLane.confidence}%</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--pe-ink-muted)]">{t('driver.lastCaptainUpdate')}</span>
-                  <span className="font-mono text-[var(--pe-ink)]">{t('common.ago', { min: detailLane.minutesSinceUpdate })}</span>
-                </div>
+                {detailLane.minutesSinceUpdate <= 60 ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--pe-ink-muted)]">{t('driver.signalConfidence')}</span>
+                      <span className="font-mono font-bold text-[var(--pe-ink)]">{detailLane.confidence}%</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--pe-ink-muted)]">{t('driver.lastCaptainUpdate')}</span>
+                      <span className="font-mono text-[var(--pe-ink)]">
+                        {formatReportAge(detailLane.minutesSinceUpdate, t)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-[var(--pe-ink-muted)]">{t('age.noRecentEstimate')}</p>
+                )}
                 {detailLane.lastCaptainNote && (
                   <p className="mt-1 pt-2 border-t border-[var(--pe-border)] text-[var(--pe-ink-soft)] italic">
                     “{detailLane.lastCaptainNote}”

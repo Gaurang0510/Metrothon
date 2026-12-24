@@ -14,6 +14,7 @@ import { useI18n } from '../i18n';
 import { getAreaLabel, getLaneName } from '../i18n/locations';
 import { LaneStatusPill } from './ui/StatusPill';
 import { FeeBadge } from './ui/FeeBadge';
+import { formatReportAge } from '../lib/formatAge';
 
 interface NagpurMapProps {
   lanes: ComputedLane[];
@@ -154,7 +155,9 @@ function LanePopupCard({
         <div className="flex items-center justify-between gap-2">
           <span className="text-[var(--pe-ink-muted)]">{t('map.confidence')}</span>
           <span className="text-[var(--pe-ink)] tabular-nums">
-            {lane.confidence}% · {t('common.ago', { min: lane.minutesSinceUpdate })}
+            {lane.minutesSinceUpdate <= 60
+              ? `${lane.confidence}% · ${formatReportAge(lane.minutesSinceUpdate, t)}`
+              : t('age.noRecentEstimate')}
           </span>
         </div>
       </div>
