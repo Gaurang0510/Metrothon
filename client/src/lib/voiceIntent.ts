@@ -1,5 +1,16 @@
-import type { ParkingType } from './parkingType';
-import type { AreaId, VehicleType } from '../../../shared/types';
+import type { ParkingType } from './parkingType.ts';
+import type { AreaId, ComputedLane, VehicleType } from '../../../shared/types.ts';
+import {
+  normalizeVoiceTranscript,
+  parseWebsiteVoiceCommand,
+  pickBestVoiceTranscript,
+  WEBSITE_VOICE_VOCABULARY,
+  type ParsedVoiceCommand,
+  type VoiceLocaleTarget,
+} from '../../../shared/voiceCommands.ts';
+
+export { normalizeVoiceTranscript, pickBestVoiceTranscript, WEBSITE_VOICE_VOCABULARY };
+export type { ParsedVoiceCommand };
 
 export interface VoiceIntent {
   area: AreaId | null;
@@ -10,85 +21,24 @@ export interface VoiceIntent {
   missing: 'AREA_OR_NEAR' | 'VEHICLE' | null;
 }
 
-const AREA_KEYWORDS: { area: AreaId; terms: string[] }[] = [
-  { area: 'Sitabuldi', terms: ['sitabuldi', 'सीताबर्डी', 'सीताबल्डी', 'बर्डी'] },
-  { area: 'Dharampeth', terms: ['dharampeth', 'धरमपेठ', 'धरमपेट'] },
-  { area: 'Sadar', terms: ['sadar', 'सदर'] },
-];
-
-const TWO_WHEELER_TERMS = [
-  'two-wheeler',
-  'two wheeler',
-  'twowheeler',
-  '2w',
-  'bike',
-  'scooter',
-  'scooty',
-  'activa',
-  'दोपहिया',
-  'दुचाकी',
-  'बाइक',
-  'बाईक',
-  'स्कूटर',
-  'स्कुटर',
-];
-
-const FOUR_WHEELER_TERMS = [
-  'four-wheeler',
-  'four wheeler',
-  'fourwheeler',
-  '4w',
-  'car',
-  'gaadi',
-  'gadi',
-  'चारपहिया',
-  'चारचाकी',
-  'गाड़ी',
-  'गाडी',
-  'कार',
-];
-
-const FREE_TERMS = ['free', 'फ्री', 'मुफ्त', 'मुफ़्त', 'मोफत'];
-
-const PAID_TERMS = ['paid', 'पेड', 'सशुल्क', 'शुल्क वाली'];
-
-const NEAR_ME_TERMS = [
-  'near me',
-  'nearby',
-  'nearest',
-  'around me',
-  'close to me',
-  'मेरे पास',
-  'पास में',
-  'नजदीक',
-  'माझ्या जवळ',
-  'जवळ',
-  'जवळपास',
-];
+export function parseFullVoiceCommand(
+  transcript: string,
+  lanes?: ComputedLane[],
+  locale: VoiceLocaleTarget = 'en',
+  lat?: number,
+  lng?: number
+): ParsedVoiceCommand {
+  return parseWebsiteVoiceCommand(transcript, lanes, locale, lat, lng);
+}
 
 export function parseVoiceIntent(transcript: string): VoiceIntent {
-  const text = transcript.trim().toLowerCase();
-
-  let area: AreaId | null = null;
-  for (const entry of AREA_KEYWORDS) {
-    if (entry.terms.some((term) => text.includes(term))) {
-      area = entry.area;
-      break;
-    }
-  }
-
-  let vehicleType: VehicleType | null = null;
-  if (TWO_WHEELER_TERMS.some((term) => text.includes(term))) {
-    vehicleType = '2W';
-  } else if (FOUR_WHEELER_TERMS.some((term) => text.includes(term))) {
-    vehicleType = '4W';
-  }
-
-  const freeOnly = FREE_TERMS.some((term) => text.includes(term));
-  const nearMe = NEAR_ME_TERMS.some((term) => text.includes(term));
+  const parsed = parseWebsiteVoiceCommand(transcript);
+  const area: AreaId | null = parsed.areaExplicit && parsed.area !== 'ALL' ? parsed.area : null;
+  const vehicleType: VehicleType | null = parsed.vehicleExplicit ? parsed.vehicleType : null;
+  const freeOnly = parsed.fee === 'free';
 
   let missing: VoiceIntent['missing'] = null;
-  if (!area && !nearMe) {
+  if (!area && !parsed.nearMe) {
     missing = 'AREA_OR_NEAR';
   } else if (!vehicleType) {
     missing = 'VEHICLE';
@@ -98,8 +48,8 @@ export function parseVoiceIntent(transcript: string): VoiceIntent {
     area,
     vehicleType,
     freeOnly,
-    fee: freeOnly ? 'free' : PAID_TERMS.some((term) => text.includes(term)) ? 'paid' : undefined,
-    nearMe,
+    fee: parsed.fee === 'free' ? 'free' : parsed.fee === 'paid' ? 'paid' : undefined,
+    nearMe: parsed.nearMe,
     missing,
   };
 }

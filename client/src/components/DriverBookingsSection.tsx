@@ -81,6 +81,7 @@ export function DriverBookingsSection({
 
   return (
     <section
+      id="driver-bookings"
       aria-labelledby="my-bookings-heading"
       className="glass-card rounded-[26px] p-4 sm:p-6 flex flex-col gap-4"
     >

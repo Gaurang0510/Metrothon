@@ -329,46 +329,164 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       <VoiceAssistantBar
         lastSpokenAnswer={voiceAnswer}
         userCoords={userCoords}
-        onApplySearch={async ({ area, vehicleType: nextVehicle, fee, nearMe, action, laneId, spokenReply }) => {
-          const nextType = fee ?? parkingType;
+        lanes={state?.lanes}
+        onApplySearch={async ({
+          area,
+          vehicleType: nextVehicle,
+          fee,
+          nearMe,
+          action = 'SEARCH',
+          laneId,
+          searchQuery: nextQuery,
+          sortBy: nextSort,
+          openOnly: nextOpenOnly,
+          targetView,
+          spokenReply,
+        }) => {
+          if (action === 'RESET') {
+            resetFilters();
+            setVoiceAnswer(spokenReply ?? t('driver.resetFilters'));
+            return;
+          }
+          if (action === 'VIEW_MODE' && targetView) {
+            setMobileView(targetView);
+            setVoiceAnswer(spokenReply ?? null);
+            return;
+          }
+          if (action === 'SHOW_BOOKINGS') {
+            document.getElementById('driver-bookings')?.scrollIntoView({ behavior: 'smooth' });
+            setVoiceAnswer(spokenReply ?? null);
+            return;
+          }
+          if (action === 'CHECK_OUT') {
+            if (myCheckIn) {
+              setConfirmCheckOutOpen(true);
+            }
+            setVoiceAnswer(
+              myCheckIn
+                ? spokenReply ?? t('driver.checkoutTitle')
+                : 'No active free parking check-in found.'
+            );
+            return;
+          }
+          if (action === 'FILTER_OPEN') {
+            if (nextOpenOnly) {
+              setOpenOnly(true);
+            } else {
+              setFilterDrawerOpen(true);
+            }
+            setVoiceAnswer(spokenReply ?? null);
+            return;
+          }
+          if (action === 'SORT' && nextSort) {
+            if (nextSort === 'NEAREST' && !userCoords) {
+              await requestLocation({ highAccuracy: true });
+            }
+            setSortBy(nextSort);
+            document.getElementById('driver-results')?.scrollIntoView({ behavior: 'smooth' });
+            setVoiceAnswer(spokenReply ?? null);
+            return;
+          }
+          if (action === 'ANSWER') {
+            setVoiceAnswer(spokenReply ?? null);
+            return;
+          }
+
+          const nextType =
+            action === 'RESERVE'
+              ? 'paid'
+              : action === 'CHECK_IN'
+                ? 'free'
+                : fee ?? parkingType;
+
           resetFilters();
           setSelectedArea(area);
           setVehicleType(nextVehicle);
           setParkingType(nextType);
+          if (nextQuery) setSearchQuery(nextQuery);
+          if (nextOpenOnly) setOpenOnly(true);
+
           const coords = nearMe && !userCoords ? await requestLocation({ highAccuracy: true }) : userCoords;
           if (!state) return;
-          const pool = state.lanes.filter((lane) =>
-            parkingTypeFor(lane.feeType) === nextType && (area === 'ALL' || lane.area === area)
-          );
+
+          const currentSelected = selectedLaneId
+            ? state.lanes.find((l) => l.id === selectedLaneId)
+            : undefined;
           const explicitLane = laneId ? state.lanes.find((l) => l.id === laneId) : undefined;
-          const match =
+          const pool = state.lanes.filter(
+            (lane) =>
+              parkingTypeFor(lane.feeType) === nextType && (area === 'ALL' || lane.area === area)
+          );
+
+          let match: ComputedLane | null | undefined =
             explicitLane ??
-            (nearMe && coords
-              ? findNearestFreeLane(pool, nextVehicle, coords.lat, coords.lng)?.lane
-              : recommendBestLane(pool, nextVehicle, area, coords?.lat, coords?.lng));
-          if (nearMe && coords) setSortBy('NEAREST');
+            (action === 'CHECK_IN' || action === 'DETAILS' || action === 'SHARE_WHATSAPP' || action === 'DIRECTIONS'
+              ? currentSelected && (action !== 'CHECK_IN' || currentSelected.feeType === 'free')
+                ? currentSelected
+                : undefined
+              : undefined);
+
+          if (!match) {
+            match =
+              nearMe && coords
+                ? findNearestFreeLane(pool, nextVehicle, coords.lat, coords.lng)?.lane
+                : recommendBestLane(pool, nextVehicle, area, coords?.lat, coords?.lng);
+          }
+
+          if (nearMe && coords) {
+            setSortBy('NEAREST');
+          } else if (nextSort) {
+            setSortBy(nextSort);
+          }
+
           if (!match) {
             setVoiceAnswer(spokenReply ?? t('driver.noMatchTitle'));
             return;
           }
+
           setParkingType(parkingTypeFor(match.feeType));
           handleSelectLane(match.id, true);
-          if (action === 'RESERVE' && match.feeType !== 'free' && match.isLegalToday) {
+
+          if (action === 'RESERVE' && match.feeType !== 'free') {
             handleOpenReserve(match, nextVehicle);
+          } else if (action === 'CHECK_IN' && match.feeType === 'free') {
+            await handleMapCheckIn(match, nextVehicle);
           } else if (action === 'DIRECTIONS') {
             window.open(match.googleMapsUrl, '_blank', 'noopener,noreferrer');
+          } else if (action === 'DETAILS') {
+            setDetailLane(match);
+          } else if (action === 'SHARE_WHATSAPP') {
+            const deepUrl = `${window.location.origin}/?lane=${encodeURIComponent(match.id)}`;
+            const feeLabel =
+              match.feeType === 'free'
+                ? t('fee.free')
+                : match.feeType === 'paid'
+                  ? t('fee.paid')
+                  : t('fee.reservable');
+            const text = t('driver.shareWhatsAppMsg', {
+              lane: getLaneName(match, locale),
+              area: getAreaLabel(match.area, locale),
+              fee: feeLabel,
+              url: deepUrl,
+            });
+            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+          } else {
+            document.getElementById('driver-results')?.scrollIntoView({ behavior: 'smooth' });
           }
+
           if (spokenReply) {
             setVoiceAnswer(spokenReply);
           } else {
             const spots = nextVehicle === '2W' ? match.free2W : match.free4W;
             const lane = getLaneName(match, locale);
-            setVoiceAnswer(coords
-              ? t('voice.answerSpoken', {
-                  lane, spots,
-                  dist: Math.round(haversineDistanceMeters(coords.lat, coords.lng, ...match.center)),
-                })
-              : t('voice.answerSpokenNoDist', { lane, spots })
+            setVoiceAnswer(
+              coords
+                ? t('voice.answerSpoken', {
+                    lane,
+                    spots,
+                    dist: Math.round(haversineDistanceMeters(coords.lat, coords.lng, ...match.center)),
+                  })
+                : t('voice.answerSpokenNoDist', { lane, spots })
             );
           }
         }}

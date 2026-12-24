@@ -42,6 +42,12 @@ import {
   normalizeVehicleReg,
 } from '../../shared/bookings.ts';
 import { createInitialStore } from '../../shared/seedData.ts';
+import {
+  buildGeminiVoiceTrainingPrompt,
+  parseWebsiteVoiceCommand,
+  pickBestVoiceTranscript,
+  type VoiceLocaleTarget,
+} from '../../shared/voiceCommands.ts';
 import { GullyPassDB } from './db.ts';
 import { adminPasscode, captainOtpMode, demoAdminPasscode, requestDeviceId, requestIp, requiresEnvPasscode } from './auth.ts';
 import { parseMultipartPhoto } from './multipart.ts';
@@ -2438,52 +2444,91 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
     '/api/ai/assist',
     asyncRoute(async (req: Request, res: Response) => {
       if (!(await allowPublicPost(req, res, 'whatsapp'))) return;
-      const transcript = sanitizeText(req.body?.transcript, 300);
-      const locale = sanitizeText(req.body?.locale, 10) || 'en';
+      const rawTranscript = sanitizeText(req.body?.transcript, 300);
+      const rawAlts = Array.isArray(req.body?.alternatives)
+        ? req.body.alternatives
+            .slice(0, 5)
+            .map((item: unknown) => sanitizeText(item, 300))
+            .filter(Boolean)
+        : [];
+      const localeRaw = sanitizeText(req.body?.locale, 10) || 'en';
+      const locale: VoiceLocaleTarget = localeRaw === 'hi' || localeRaw === 'mr' ? localeRaw : 'en';
       const lat = typeof req.body?.lat === 'number' && Number.isFinite(req.body.lat) ? req.body.lat : undefined;
       const lng = typeof req.body?.lng === 'number' && Number.isFinite(req.body.lng) ? req.body.lng : undefined;
 
-      if (!transcript) {
+      if (!rawTranscript && rawAlts.length === 0) {
         res.status(400).json({ error: 'transcript is required.' });
         return;
       }
 
       const snapshot = await buildSnapshot();
+      const candidateList = [rawTranscript, ...rawAlts].filter(Boolean);
+      const bestTranscript = pickBestVoiceTranscript(candidateList, snapshot.lanes);
       const apiKey = process.env.GEMINI_API_KEY?.trim();
 
-      if (apiKey && apiKey !== 'MY_GEMINI_API_KEY') {
-        const laneSummary = snapshot.lanes.map((l) => ({
-          id: l.id,
-          name: l.name,
-          area: l.area,
-          feeType: l.feeType === 'free' ? 'free' : 'paid',
-          isLegalToday: l.isLegalToday,
-          free2W: l.free2W,
-          free4W: l.free4W,
-          walkMinutes: l.walkMinutes,
-        }));
+      const extractModelText = (payload: Record<string, unknown>): string => {
+        if (Array.isArray(payload.outputs)) {
+          for (const out of [...payload.outputs].reverse()) {
+            const obj = out as Record<string, unknown>;
+            if (typeof obj?.text === 'string' && obj.text.trim()) return obj.text.trim();
+            const tc = obj?.textContent as Record<string, unknown> | undefined;
+            if (typeof tc?.text === 'string' && tc.text.trim()) return tc.text.trim();
+          }
+        }
+        if (Array.isArray(payload.steps)) {
+          for (const step of [...payload.steps].reverse()) {
+            const st = step as {
+              type?: string;
+              content?: Array<{ type?: string; text?: string; textContent?: { text?: string } }>;
+              modelOutputStep?: { content?: Array<{ text?: string; textContent?: { text?: string } }> };
+            };
+            const blocks = st.modelOutputStep?.content ?? (st.type === 'model_output' ? st.content : st.content);
+            if (Array.isArray(blocks)) {
+              for (const block of blocks) {
+                const txt = block?.textContent?.text ?? block?.text;
+                if (typeof txt === 'string' && txt.trim()) return txt.trim();
+              }
+            }
+          }
+        }
+        if (Array.isArray(payload.candidates)) {
+          const first = payload.candidates[0] as { content?: { parts?: Array<{ text?: string }> } };
+          const txt = first?.content?.parts?.find((p) => typeof p.text === 'string')?.text;
+          if (txt?.trim()) return txt.trim();
+        }
+        return '';
+      };
 
-        const prompt = [
-          'You are the ParkEase Nagpur voice parking assistant.',
-          `Today effective Odd/Even parity: ${snapshot.effectiveParity}. User locale: ${locale}.`,
-          `User said: "${transcript}"`,
-          `Available lanes JSON: ${JSON.stringify(laneSummary)}`,
-          'Respond with ONLY a valid JSON object (no markdown, no explanation) with these exact keys:',
-          '{',
-          '  "action": "SEARCH" | "RESERVE" | "DIRECTIONS" | "ANSWER",',
-          '  "area": "ALL" | "Sitabuldi" | "Dharampeth" | "Sadar",',
-          '  "vehicleType": "2W" | "4W",',
-          '  "fee": "free" | "paid" | null,',
-          '  "nearMe": boolean,',
-          '  "laneId": string | null,',
-          '  "spokenReply": string',
-          '}',
-          'Rules:',
-          '- Pick "RESERVE" if the user explicitly asks to book/reserve a slot (Paid lanes only).',
-          '- Pick "DIRECTIONS" if they ask for directions/navigation/route.',
-          '- Pick "SEARCH" for finding/showing parking.',
-          '- Keep spokenReply concise (1-2 sentences) in the user locale (en=English, hi=Hindi, mr=Marathi), mentioning the best matching open lane and spot count.',
-        ].join('\n');
+      const validActions = new Set([
+        'SEARCH',
+        'FIND_NEAREST',
+        'RESERVE',
+        'CHECK_IN',
+        'CHECK_OUT',
+        'DIRECTIONS',
+        'DETAILS',
+        'SHARE_WHATSAPP',
+        'FILTER_OPEN',
+        'SORT',
+        'SHOW_BOOKINGS',
+        'RESET',
+        'NAVIGATE_PAGE',
+        'SET_THEME',
+        'SET_LOCALE',
+        'OPEN_HELP',
+        'VIEW_MODE',
+        'ANSWER',
+      ]);
+      const validAreas = new Set(['ALL', 'Sitabuldi', 'Dharampeth', 'Sadar']);
+      const validSorts = new Set(['RECOMMENDED', 'NEAREST', 'MOST_FREE', 'CONFIDENCE']);
+      const validPages = new Set(['/', '/captain', '/admin', '/demo']);
+      const validThemes = new Set(['light', 'dark']);
+      const validLocales = new Set(['en', 'hi', 'mr']);
+      const validViews = new Set(['MAP', 'LIST']);
+      const validHelp = new Set(['help', 'driver', 'captain', 'admin']);
+
+      if (apiKey && apiKey !== 'MY_GEMINI_API_KEY') {
+        const prompt = buildGeminiVoiceTrainingPrompt(bestTranscript, candidateList, locale, snapshot.lanes);
 
         const preferredModels = [
           process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen',
@@ -2502,11 +2547,8 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
             });
             if (!aiRes.ok) continue;
 
-            const payload = (await aiRes.json()) as {
-              steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
-            };
-            const outputStep = [...(payload.steps ?? [])].reverse().find((s) => s.type === 'model_output');
-            const rawText = outputStep?.content?.find((c) => typeof c.text === 'string')?.text?.trim();
+            const payload = (await aiRes.json()) as Record<string, unknown>;
+            const rawText = extractModelText(payload);
             if (!rawText) continue;
 
             const jsonText = rawText
@@ -2516,29 +2558,47 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
               .trim();
             const parsed = JSON.parse(jsonText) as Record<string, unknown>;
 
-            const validActions = new Set(['SEARCH', 'RESERVE', 'DIRECTIONS', 'ANSWER']);
-            const validAreas = new Set(['ALL', 'Sitabuldi', 'Dharampeth', 'Sadar']);
             const action = validActions.has(String(parsed.action)) ? String(parsed.action) : 'SEARCH';
             const area = validAreas.has(String(parsed.area)) ? String(parsed.area) : 'ALL';
             const vehicleType: VehicleType = parsed.vehicleType === '4W' ? '4W' : '2W';
             const fee = parsed.fee === 'free' ? 'free' : parsed.fee === 'paid' ? 'paid' : null;
-            const nearMe = Boolean(parsed.nearMe);
+            const nearMe = Boolean(parsed.nearMe) || action === 'FIND_NEAREST';
             const laneObj =
               typeof parsed.laneId === 'string'
                 ? snapshot.lanes.find((l) => l.id === parsed.laneId) ?? null
                 : null;
+            const searchQuery =
+              typeof parsed.searchQuery === 'string' && parsed.searchQuery.trim()
+                ? sanitizeText(parsed.searchQuery, 120)
+                : null;
+            const sortBy = validSorts.has(String(parsed.sortBy)) ? String(parsed.sortBy) : null;
+            const openOnly = Boolean(parsed.openOnly);
+            const targetPage = validPages.has(String(parsed.targetPage)) ? String(parsed.targetPage) : null;
+            const targetTheme = validThemes.has(String(parsed.targetTheme)) ? String(parsed.targetTheme) : null;
+            const targetLocale = validLocales.has(String(parsed.targetLocale)) ? String(parsed.targetLocale) : null;
+            const targetView = validViews.has(String(parsed.targetView)) ? String(parsed.targetView) : null;
+            const helpTour = validHelp.has(String(parsed.helpTour)) ? String(parsed.helpTour) : null;
             const spokenReply = sanitizeText(parsed.spokenReply, 280);
 
             res.json({
               ok: true,
               mode: 'gemini',
               model,
+              normalizedTranscript: bestTranscript,
               action,
               area,
               vehicleType,
               fee,
               nearMe,
               laneId: laneObj?.id ?? null,
+              searchQuery,
+              sortBy,
+              openOnly,
+              targetPage,
+              targetTheme,
+              targetLocale,
+              targetView,
+              helpTour,
               spokenReply: spokenReply || undefined,
             });
             return;
@@ -2548,45 +2608,28 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         }
       }
 
-      // Deterministic fallback if GEMINI_API_KEY is unset or models are unavailable
-      const lower = transcript.toLowerCase();
-      const area: AreaId | 'ALL' =
-        lower.includes('sitabuldi') || lower.includes('सीताबर्डी')
-          ? 'Sitabuldi'
-          : lower.includes('dharampeth') || lower.includes('धरमपेठ')
-            ? 'Dharampeth'
-            : lower.includes('sadar') || lower.includes('सदर')
-              ? 'Sadar'
-              : 'ALL';
-      const vehicleType: VehicleType =
-        lower.includes('4w') || lower.includes('car') || lower.includes('कार') || lower.includes('गाडी')
-          ? '4W'
-          : '2W';
-      const fee =
-        lower.includes('free') || lower.includes('मोफत') || lower.includes('फ्री')
-          ? 'free'
-          : lower.includes('paid') || lower.includes('पेड')
-            ? 'paid'
-            : null;
-      const nearMe = lower.includes('near') || lower.includes('जवळ') || lower.includes('पास');
-      const pool = fee
-        ? snapshot.lanes.filter((l) => (fee === 'free' ? l.feeType === 'free' : l.feeType !== 'free'))
-        : snapshot.lanes;
-      const best = recommendBestLane(pool, vehicleType, area, lat, lng);
-      const freeSpots = best ? (vehicleType === '2W' ? best.free2W : best.free4W) : 0;
+      // Deterministic website-trained fallback if GEMINI_API_KEY is unset or models are unavailable
+      const parsedFallback = parseWebsiteVoiceCommand(bestTranscript, snapshot.lanes, locale, lat, lng);
 
       res.json({
         ok: true,
         mode: 'fallback',
-        action: lower.includes('book') || lower.includes('reserve') ? 'RESERVE' : 'SEARCH',
-        area,
-        vehicleType,
-        fee,
-        nearMe,
-        laneId: best?.id ?? null,
-        spokenReply: best
-          ? `${best.name} in ${best.area} has ${freeSpots} ${vehicleType} spots free.`
-          : `No open ${vehicleType} parking lanes found right now.`,
+        normalizedTranscript: parsedFallback.normalizedTranscript,
+        action: parsedFallback.action,
+        area: parsedFallback.area,
+        vehicleType: parsedFallback.vehicleType,
+        fee: parsedFallback.fee,
+        nearMe: parsedFallback.nearMe,
+        laneId: parsedFallback.laneId,
+        searchQuery: parsedFallback.searchQuery,
+        sortBy: parsedFallback.sortBy,
+        openOnly: parsedFallback.openOnly,
+        targetPage: parsedFallback.targetPage,
+        targetTheme: parsedFallback.targetTheme,
+        targetLocale: parsedFallback.targetLocale,
+        targetView: parsedFallback.targetView,
+        helpTour: parsedFallback.helpTour,
+        spokenReply: parsedFallback.spokenReply,
       });
     })
   );
