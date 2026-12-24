@@ -12,6 +12,8 @@ export type CaptainReportStatus = 'EMPTY' | 'HALF' | 'FULL';
 
 export type FeeType = 'free' | 'paid' | 'reservable';
 
+export type OccupancyDataSource = 'CAPTAIN_REPORT' | 'TIME_PRIOR';
+
 export type ComputedLaneStatus = 'GREEN' | 'YELLOW' | 'RED' | 'DISABLED';
 
 export type LanguageMode = 'BILINGUAL' | 'EN' | 'MR' | 'HI';
@@ -96,6 +98,7 @@ export interface ComputedLane extends SeedLane {
   totalActive: number;
   totalFree: number;
   minutesSinceUpdate: number;
+  dataSource: OccupancyDataSource;
   googleMapsUrl: string;
 }
 

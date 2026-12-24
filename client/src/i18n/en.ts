@@ -427,6 +427,10 @@ export const en = {
   'howItWorks.line1': '1. We show the best open side lane near you (free public lanes first).',
   'howItWorks.line2': '2. Tap Navigate in Google Maps, then tap "I Parked Here" when you park.',
   'howItWorks.line3': '3. Lanes closed by today\'s odd/even date rule are marked Closed today. Tap "I\'m leaving" when you go.',
+
+  // Step 5: Reported vs estimated
+  'source.confirmed': 'Confirmed by lane captain {min} min ago',
+  'source.estimated': 'Estimated for this hour (no recent report)',
 } as const;
 
 export type TranslationKey = keyof typeof en;

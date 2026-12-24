@@ -157,6 +157,7 @@ export function computeLaneState(
     totalActive,
     totalFree,
     minutesSinceUpdate,
+    dataSource: minutesSinceUpdate < 60 ? 'CAPTAIN_REPORT' : 'TIME_PRIOR',
     googleMapsUrl: buildGoogleMapsUrl(lane.center[0], lane.center[1]),
   };
 }

@@ -37,6 +37,7 @@ import { HowItWorksModal } from '../components/HowItWorksModal';
 import { DriverBookingsSection } from '../components/DriverBookingsSection';
 import { LaneStatusPill, OccupancyBar } from '../components/ui/StatusPill';
 import { FeeBadge } from '../components/ui/FeeBadge';
+import { DataSourceBadge } from '../components/ui/DataSourceBadge';
 import { DriverSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -566,12 +567,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   {t('hero.aboutSpots', {
                     n: vehicleType === '2W' ? recommended.free2W : recommended.free4W,
                   })}{' '}
-                  · {t('hero.updatedAgo', { min: recommended.minutesSinceUpdate })} (
-                  {recommended.minutesSinceUpdate < 60
-                    ? t('hero.confirmedByCaptain')
-                    : t('hero.estimatedHour')}
-                  )
+                  · {t('hero.updatedAgo', { min: recommended.minutesSinceUpdate })}
                 </p>
+                <div className="mt-2">
+                  <DataSourceBadge lane={recommended} />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -1395,6 +1395,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                         )}
                         <LaneStatusPill status={lane.status} compact />
                         <FeeBadge feeType={lane.feeType} compact />
+                        <DataSourceBadge lane={lane} compact />
                       </div>
                       <h2 className="text-title-lg text-[var(--pe-ink)] leading-snug">
                         {getLaneName(lane, locale)}
@@ -1628,6 +1629,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <div className="flex flex-wrap items-center gap-2">
                 <LaneStatusPill status={detailLane.status} />
                 <FeeBadge feeType={detailLane.feeType} />
+                <DataSourceBadge lane={detailLane} />
                 <span className="px-2.5 py-1 rounded-full glass-inset font-mono text-[11px] font-bold text-[var(--pe-ink)]">
                   {detailLane.isLegalToday ? t('driver.legalToday') : t('driver.restrictedToday')}
                 </span>
