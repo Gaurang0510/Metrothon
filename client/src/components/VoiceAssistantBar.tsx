@@ -219,6 +219,9 @@ export function VoiceAssistantBar({
         onClick={() => {
           setVoiceError(null);
           setOpen(true);
+          if (speechSupported && !listening) {
+            startListening();
+          }
         }}
         className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full min-h-12 min-w-12 sm:px-5 text-sm font-bold border border-[var(--pe-free-border)] bg-[var(--pe-free-bg)] text-[var(--pe-free-ink)] hover:brightness-95"
       >
@@ -232,16 +235,22 @@ export function VoiceAssistantBar({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={startListening}
-                  disabled={listening}
-                  className={`min-h-[64px] min-w-[140px] px-6 py-3 rounded-full font-bold text-base inline-flex items-center justify-center gap-2.5 shadow-sm transition-all ${
+                  onClick={() => {
+                    if (listening) {
+                      recRef.current?.stop();
+                      setListening(false);
+                    } else {
+                      startListening();
+                    }
+                  }}
+                  className={`min-h-[52px] px-5 py-2.5 rounded-full font-bold text-base inline-flex items-center justify-center gap-2.5 shadow-sm transition-all ${
                     listening
                       ? 'bg-emerald-500 text-[#062118] animate-pulse'
                       : 'glass-cta'
                   }`}
                 >
-                  <Mic className="w-6 h-6 shrink-0" aria-hidden="true" />
-                  <span>{listening ? t('voice.listening') : t('voice.speak')}</span>
+                  <Mic className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>{listening ? t('voice.listening') : t('voice.tryAgain')}</span>
                 </button>
 
                 <div className="flex items-center gap-2">
