@@ -489,6 +489,14 @@ export const en = {
   'impact.freeSpotsFound': 'Free spots available now',
   'impact.carsGuided': 'Cars guided to side lanes',
   'impact.pilotMeasure': 'In a live city pilot, search time (GPS entry-to-park) and main-street double-parking counts would be measured before and after rollout.',
+
+  // Fix 8: Demo mode
+  'demo.onlyBanner': 'Demo only',
+  'demo.adminTitle': 'Demo mode — Admin Panel',
+  'demo.adminPasscodeHint': 'Demo passcode:',
+  'demo.adminNotConfigured': 'Demo admin sign-in is disabled (set DEMO_ADMIN_PASSCODE in server environment to enable on /demo).',
+  'demo.captainBtn': 'Demo captain (Rajesh Deshmukh)',
+  'demo.captainDisabled': 'Demo captain sign-in is disabled unless ALLOW_PREVIEW_OTP=true is set.',
 } as const;
 
 export type TranslationKey = keyof typeof en;

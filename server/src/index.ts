@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 import express from 'express';
 import type { Request, Response } from 'express';
@@ -39,7 +40,7 @@ import {
 } from '../../shared/bookings.ts';
 import { createInitialStore } from '../../shared/seedData.ts';
 import { GullyPassDB } from './db.ts';
-import { adminPasscode, captainOtpMode, requestDeviceId, requestIp, requiresEnvPasscode } from './auth.ts';
+import { adminPasscode, captainOtpMode, demoAdminPasscode, requestDeviceId, requestIp, requiresEnvPasscode } from './auth.ts';
 import { parseMultipartPhoto } from './multipart.ts';
 import { getSupabaseEnv, isSupabaseConfigured } from './supabase.ts';
 
@@ -401,11 +402,12 @@ function requireApprovedCaptain(captain: CaptainProfile, res: Response): boolean
 
 async function requireAdmin(req: Request, res: Response): Promise<boolean> {
   const token = extractBearerToken(req);
-  if (!(await db.isAdminSessionValid(token))) {
-    res.status(401).json({ error: 'Admin sign-in required.' });
-    return false;
+  if (await db.isAdminSessionValid(token)) return true;
+  if (!adminPasscode() && demoAdminPasscode() && (await db.isDemoAdminSessionValid(token))) {
+    return true;
   }
-  return true;
+  res.status(401).json({ error: 'Admin sign-in required.' });
+  return false;
 }
 
 let appPromise: Promise<express.Express> | null = null;
@@ -593,6 +595,68 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
     asyncRoute(async (req: Request, res: Response) => {
       await db.revokeAdminSession(extractBearerToken(req));
       res.json({ ok: true });
+    })
+  );
+
+  // Demo-only endpoints (/demo page) — never weaken real /admin or /captain
+  app.get('/api/demo/config', (_req: Request, res: Response) => {
+    const hasRealAdmin = Boolean(adminPasscode());
+    const demoCode = !hasRealAdmin ? demoAdminPasscode() : undefined;
+    const demoCaptainAvailable =
+      process.env.ALLOW_PREVIEW_OTP === 'true' && process.env.VERCEL_ENV !== 'production';
+    res.json({
+      demoAdminAvailable: Boolean(demoCode),
+      demoAdminPasscode: demoCode ?? null,
+      demoCaptainAvailable,
+    });
+  });
+
+  app.post(
+    '/api/demo/admin/login',
+    asyncRoute(async (req: Request, res: Response) => {
+      if (adminPasscode()) {
+        res.status(403).json({ error: 'Real admin sign-in is configured on this server.' });
+        return;
+      }
+      const expected = demoAdminPasscode();
+      if (!expected) {
+        res.status(503).json({ error: 'DEMO_ADMIN_PASSCODE is not configured.' });
+        return;
+      }
+      if (!(await allowAuthAttempt(req, res, 'admin'))) return;
+      const passcode = sanitizeText(req.body?.passcode, 100);
+      const a = Buffer.from(passcode, 'utf-8');
+      const b = Buffer.from(expected, 'utf-8');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        res.status(401).json({ error: 'Invalid demo passcode.' });
+        return;
+      }
+      const token = await db.createDemoAdminSession();
+      res.json({ ok: true, token });
+    })
+  );
+
+  app.post(
+    '/api/demo/captain/login',
+    asyncRoute(async (_req: Request, res: Response) => {
+      const allowed =
+        process.env.ALLOW_PREVIEW_OTP === 'true' && process.env.VERCEL_ENV !== 'production';
+      if (!allowed) {
+        res.status(403).json({ error: 'Demo captain login requires ALLOW_PREVIEW_OTP=true outside production.' });
+        return;
+      }
+      const captain = await db.getCaptainByMobile('9822100001');
+      if (!captain || !captain.isActive || captain.approvalPending) {
+        res.status(404).json({ error: 'Seeded demo captain is not available.' });
+        return;
+      }
+      const { token, expiresAt } = await db.createSessionForCaptain(captain);
+      res.json({
+        ok: true,
+        token,
+        expiresAt,
+        captain: { ...captain, mobile: captain.maskedMobile },
+      });
     })
   );
 

@@ -11,11 +11,21 @@ export function adminPasscode(): string | undefined {
   return process.env.ADMIN_PASSCODE?.trim() || undefined;
 }
 
+export function demoAdminPasscode(): string | undefined {
+  return process.env.DEMO_ADMIN_PASSCODE?.trim() || undefined;
+}
+
 // Sessions from first-run setup cannot be reused on an environment-managed server.
 // Changing the environment passcode also invalidates the previous sessions.
 export function adminSessionHash(token: string): string {
   const passcode = adminPasscode();
   const hash = passcode ? createHmac('sha256', passcode) : createHash('sha256');
+  return hash.update(token).digest('hex');
+}
+
+export function demoAdminSessionHash(token: string): string {
+  const passcode = demoAdminPasscode();
+  const hash = passcode ? createHmac('sha256', `demo:${passcode}`) : createHash('sha256');
   return hash.update(token).digest('hex');
 }
 

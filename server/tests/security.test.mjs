@@ -316,3 +316,12 @@ test('free lanes reject bookings and availability checks, and ?fee=free filters 
   assert.equal(book.status, 400);
   assert.equal(book.data.code, 'FREE_LANE_NO_BOOKING');
 });
+
+test('demo endpoints never weaken real admin or allow demo captain in production', async t => {
+  const { api } = await setup(t);
+  process.env.DEMO_ADMIN_PASSCODE = 'demo-only-pass';
+  process.env.ALLOW_PREVIEW_OTP = 'true';
+  assert.equal((await api('demo/captain/login', {})).status, 403);
+  process.env.ADMIN_PASSCODE = 'real-admin-pass';
+  assert.equal((await api('demo/admin/login', { passcode: 'demo-only-pass' })).status, 403);
+});

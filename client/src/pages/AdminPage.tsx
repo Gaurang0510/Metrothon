@@ -91,8 +91,10 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
   const {
     state,
     adminAuth,
+    demoConfig,
     setupAdmin,
     loginAdmin,
+    loginDemoAdmin,
     logoutAdmin,
     setParityOverride,
     updateAdminLaneFee,
@@ -353,6 +355,64 @@ export function AdminPage({ compact = false }: { compact?: boolean }) {
   };
 
   if (adminAuth.envManaged && !adminAuth.configured) {
+    if (compact) {
+      return (
+        <div className="bg-light-surface-container-lowest border border-amber-500/40 rounded-lg p-5 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-title-md text-light-on-surface">{t('demo.adminTitle')}</h2>
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-900 dark:text-amber-100 text-label-sm font-semibold">
+              {t('demo.onlyBanner')}
+            </span>
+          </div>
+          {demoConfig.demoAdminAvailable ? (
+            <>
+              <p className="text-label-sm text-light-on-surface-variant">
+                {t('demo.adminPasscodeHint')}{' '}
+                <code className="px-2 py-0.5 rounded bg-light-surface-container font-mono font-bold text-light-on-surface">
+                  {demoConfig.demoAdminPasscode}
+                </code>
+              </p>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setAuthError('');
+                  setAuthBusy(true);
+                  const res = await loginDemoAdmin(passcode);
+                  setAuthBusy(false);
+                  if (!res.ok) setAuthError(res.error ?? 'Invalid demo passcode.');
+                  else setPasscode('');
+                }}
+                className="flex flex-col gap-2.5"
+              >
+                <input
+                  type="password"
+                  required
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                  placeholder={t('admin.passcode')}
+                  aria-label={t('admin.passcode')}
+                  className="min-h-[44px] bg-light-surface-container-low border border-light-outline-variant rounded-sm px-3 py-2 text-body-md text-light-on-surface"
+                />
+                {authError && (
+                  <p role="alert" className="text-label-sm text-status-full">
+                    {authError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="min-h-[44px] w-full rounded-sm bg-status-legal text-on-status-legal text-label-md font-semibold disabled:opacity-50"
+                >
+                  {authBusy ? '...' : t('admin.signIn')}
+                </button>
+              </form>
+            </>
+          ) : (
+            <p className="text-label-sm text-light-on-surface-variant">{t('demo.adminNotConfigured')}</p>
+          )}
+        </div>
+      );
+    }
     return (
       <p role="alert" className="max-w-md mx-auto my-8 p-4 rounded-lg bg-status-full-container text-on-status-full-container">
         {t('admin.unavailable')}

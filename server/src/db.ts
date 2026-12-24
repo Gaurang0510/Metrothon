@@ -31,7 +31,7 @@ import {
 } from '../../shared/bookings.ts';
 import { createInitialStore } from '../../shared/seedData.ts';
 import { getSupabaseAdmin } from './supabase.ts';
-import { adminPasscode, adminSessionHash, requiresEnvPasscode } from './auth.ts';
+import { adminPasscode, adminSessionHash, demoAdminPasscode, demoAdminSessionHash, requiresEnvPasscode } from './auth.ts';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -943,12 +943,37 @@ export class GullyPassDB {
     return Boolean(data);
   }
 
+  public async createDemoAdminSession(): Promise<string> {
+    const token = `demo-adm-${crypto.randomBytes(28).toString('hex')}`;
+    const now = Date.now();
+    const { error } = await this.client.from('admin_sessions').insert({
+      token_hash: demoAdminSessionHash(token),
+      created_at: now,
+      expires_at: now + SESSION_TTL_MS,
+    });
+    assertOk(error, 'createDemoAdminSession');
+    return token;
+  }
+
+  public async isDemoAdminSessionValid(token: string): Promise<boolean> {
+    if (!token.startsWith('demo-adm-') || adminPasscode() || !demoAdminPasscode()) return false;
+    const { data, error } = await this.client
+      .from('admin_sessions')
+      .select('token_hash')
+      .eq('token_hash', demoAdminSessionHash(token))
+      .gt('expires_at', Date.now())
+      .maybeSingle();
+    assertOk(error, 'isDemoAdminSessionValid');
+    return Boolean(data);
+  }
+
   public async revokeAdminSession(token: string): Promise<void> {
     if (!token) return;
+    const hash = token.startsWith('demo-adm-') ? demoAdminSessionHash(token) : adminSessionHash(token);
     const { error } = await this.client
       .from('admin_sessions')
       .delete()
-      .eq('token_hash', adminSessionHash(token));
+      .eq('token_hash', hash);
     assertOk(error, 'revokeAdminSession');
   }
 

@@ -103,6 +103,8 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
   const {
     state,
     captain,
+    demoConfig,
+    loginDemoCaptain,
     logoutCaptain,
     setCaptainAvailability,
     fetchCaptainBookings,
@@ -190,6 +192,31 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
   });
 
   if (!captain) {
+    if (compact) {
+      return (
+        <div className="flex flex-col gap-3">
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-label-sm font-bold text-amber-900 dark:text-amber-100">
+              {t('demo.onlyBanner')}
+            </span>
+            <button
+              type="button"
+              disabled={!demoConfig.demoCaptainAvailable}
+              onClick={() => void loginDemoCaptain()}
+              className="min-h-[44px] px-3.5 py-2 rounded-sm bg-light-primary text-white text-label-sm font-semibold disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              {t('demo.captainBtn')}
+            </button>
+            {!demoConfig.demoCaptainAvailable && (
+              <p className="w-full text-label-sm text-light-on-surface-variant">
+                {t('demo.captainDisabled')}
+              </p>
+            )}
+          </div>
+          <CaptainLoginPage compact={compact} />
+        </div>
+      );
+    }
     return <CaptainLoginPage compact={compact} />;
   }
 

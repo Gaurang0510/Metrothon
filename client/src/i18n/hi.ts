@@ -465,4 +465,11 @@ export const hi: Record<TranslationKey, string> = {
   'impact.freeSpotsFound': 'अभी मुफ़्त पार्किंग जगह',
   'impact.carsGuided': 'साइड लेन में भेजी गई गाड़ियाँ',
   'impact.pilotMeasure': 'असली पायलट में, रोलआउट से पहले और बाद में खोजने का समय और मुख्य सड़क की भीड़ मापी जाएगी।',
+
+  'demo.onlyBanner': 'केवल डेमो',
+  'demo.adminTitle': 'डेमो मोड — एडमिन पैनल',
+  'demo.adminPasscodeHint': 'डेमो पासकोड:',
+  'demo.adminNotConfigured': 'डेमो एडमिन लॉगिन बंद है (/demo पर चालू करने के लिए सर्वर में DEMO_ADMIN_PASSCODE सेट करें)।',
+  'demo.captainBtn': 'डेमो कैप्टन (राजेश देशमुख)',
+  'demo.captainDisabled': 'जब तक ALLOW_PREVIEW_OTP=true सेट न हो, डेमो कैप्टन लॉगिन बंद है।',
 };

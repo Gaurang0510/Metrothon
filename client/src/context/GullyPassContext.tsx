@@ -104,6 +104,11 @@ interface GullyPassContextValue {
   myBookings: DriverLocalBooking[];
   captain: CaptainProfile | null;
   adminAuth: AdminAuthStatus;
+  demoConfig: {
+    demoAdminAvailable: boolean;
+    demoAdminPasscode: string | null;
+    demoCaptainAvailable: boolean;
+  };
   toast: { message: string; tone: 'success' | 'error' | 'info' } | null;
   clearToast: () => void;
 
@@ -145,6 +150,9 @@ interface GullyPassContextValue {
   refreshAdminAuth: () => Promise<void>;
   setupAdmin: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
   loginAdmin: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
+  loginDemoAdmin: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
+  loginDemoCaptain: () => Promise<{ ok: boolean; error?: string }>;
+  refreshDemoConfig: () => Promise<void>;
   logoutAdmin: () => Promise<void>;
   fetchCaptains: () => Promise<CaptainProfile[]>;
   addAdminCaptain: (input: CaptainRegistrationInput) => Promise<{ ok: boolean; error?: string }>;
@@ -246,6 +254,15 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     envManaged: true,
     authenticated: false,
   });
+  const [demoConfig, setDemoConfig] = useState<{
+    demoAdminAvailable: boolean;
+    demoAdminPasscode: string | null;
+    demoCaptainAvailable: boolean;
+  }>({
+    demoAdminAvailable: false,
+    demoAdminPasscode: null,
+    demoCaptainAvailable: false,
+  });
 
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -314,6 +331,25 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refreshAdminAuth();
   }, [refreshAdminAuth]);
+
+  const refreshDemoConfig = useCallback(async () => {
+    try {
+      const res = await fetch('/api/demo/config');
+      if (!res.ok) return;
+      const data = await res.json();
+      setDemoConfig({
+        demoAdminAvailable: Boolean(data.demoAdminAvailable),
+        demoAdminPasscode: typeof data.demoAdminPasscode === 'string' ? data.demoAdminPasscode : null,
+        demoCaptainAvailable: Boolean(data.demoCaptainAvailable),
+      });
+    } catch {
+      // Ignore transient errors
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshDemoConfig();
+  }, [refreshDemoConfig]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -1068,6 +1104,38 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     }
   }, [authError, showToast]);
 
+  const loginDemoAdmin = useCallback(async (passcode: string) => {
+    try {
+      const res = await fetch('/api/demo/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode }),
+      });
+      const data = await res.json();
+      if (!res.ok) return { ok: false, error: authError(data) ?? 'Invalid demo passcode.' };
+      setAdminToken(data.token);
+      setAdminAuth((prev) => ({ ...prev, authenticated: true }));
+      showToast('Signed in to Demo Admin mode.', 'success');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error signing in.' };
+    }
+  }, [authError, showToast]);
+
+  const loginDemoCaptain = useCallback(async () => {
+    try {
+      const res = await fetch('/api/demo/captain/login', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) return { ok: false, error: data?.error ?? 'Demo captain unavailable.' };
+      setCaptainToken(data.token);
+      setCaptain(data.captain);
+      showToast(`Demo only: signed in as ${data.captain.fullName}`, 'info');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error starting demo captain.' };
+    }
+  }, [showToast]);
+
   const logoutAdmin = useCallback(async () => {
     try {
       if (adminToken) {
@@ -1372,6 +1440,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     myBookings,
     captain,
     adminAuth,
+    demoConfig,
     toast,
     clearToast,
     sendCaptainOtp,
@@ -1399,6 +1468,9 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     refreshAdminAuth,
     setupAdmin,
     loginAdmin,
+    loginDemoAdmin,
+    loginDemoCaptain,
+    refreshDemoConfig,
     logoutAdmin,
     fetchCaptains,
     addAdminCaptain,
