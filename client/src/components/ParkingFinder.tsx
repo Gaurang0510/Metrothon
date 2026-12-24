@@ -73,7 +73,7 @@ export function ParkingFinder({
   return (
     <section
       aria-label={t('driver.searchAndFilters')}
-      className="glass-card relative z-10 rounded-[26px] sm:rounded-[32px] p-4 sm:p-7 lg:p-9 flex flex-col gap-5 sm:gap-7 text-[var(--pe-ink)]"
+      className="glass-card relative z-30 rounded-[26px] sm:rounded-[32px] p-4 sm:p-7 lg:p-9 flex flex-col gap-5 sm:gap-7 text-[var(--pe-ink)]"
     >
       <div className="flex items-start sm:items-center justify-between gap-3">
         <h1 className="font-headline font-extrabold text-[26px] sm:text-[34px] lg:text-[40px] leading-[1.16] tracking-tight">
@@ -160,7 +160,7 @@ export function ParkingFinder({
             </button>
           )}
           {searchFocused && matchingSuggestions.length > 0 && (
-            <div className="absolute left-0 right-0 top-full mt-2 glass-strong rounded-2xl p-3 max-h-64 overflow-y-auto z-30 shadow-lg">
+            <div className="absolute left-0 right-0 top-full mt-2 rounded-2xl p-3 max-h-64 overflow-y-auto z-50 bg-[var(--pe-canvas)] border border-[var(--pe-ink)] shadow-[0_18px_40px_rgba(0,0,0,0.22)]">
               <p className="text-xs font-semibold uppercase tracking-wide text-[var(--pe-ink-muted)] px-2 mb-1.5">
                 {t('driver.results', { count: matchingSuggestions.length })}
               </p>
@@ -169,7 +169,8 @@ export function ParkingFinder({
                   <button
                     key={item.id}
                     type="button"
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--pe-surface-subtle)] flex items-center justify-between gap-2 text-sm font-medium text-[var(--pe-ink)] transition-colors"
+                    onMouseDown={(e) => e.preventDefault()}
+                    className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-[var(--pe-surface-subtle)] flex items-center justify-between gap-2 text-sm font-medium text-[var(--pe-ink)] transition-colors"
                     onClick={() => {
                       onQueryChange(item.name);
                       setSearchFocused(false);
