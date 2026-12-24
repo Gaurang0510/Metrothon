@@ -180,8 +180,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     return map;
   }, [state, userLocation]);
 
-  const { filteredLanes, recommended } = useMemo(() => {
-    if (!state) return { filteredLanes: [], recommended: null };
+  const { filteredLanes, recommended, matchingPaidLanes } = useMemo(() => {
+    if (!state) return { filteredLanes: [], recommended: null, matchingPaidLanes: [] as ComputedLane[] };
     const q = searchQuery.trim().toLowerCase();
     const list = state.lanes.filter((lane) => {
       if (selectedArea !== 'ALL' && lane.area !== selectedArea) return false;
@@ -232,7 +232,27 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       }
       return Number(b.isLegalToday) - Number(a.isLegalToday) || bFree - aFree;
     });
-    return { filteredLanes: list, recommended };
+    const matchingPaidLanes =
+      parkingType === 'free'
+        ? state.lanes.filter((lane) => {
+            if (selectedArea !== 'ALL' && lane.area !== selectedArea) return false;
+            if (!showClosed && !lane.isLegalToday) return false;
+            if (parkingTypeFor(lane.feeType) !== 'paid') return false;
+            const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
+            if (!lane.isLegalToday || lane.status === 'RED' || freeCount <= 0) return false;
+            if (!q) return true;
+            return (
+              getLaneName(lane, locale).toLowerCase().includes(q) ||
+              getLaneLandmark(lane, locale).toLowerCase().includes(q) ||
+              getAreaLabel(lane.area, locale).toLowerCase().includes(q) ||
+              lane.name.toLowerCase().includes(q) ||
+              lane.localName.toLowerCase().includes(q) ||
+              lane.area.toLowerCase().includes(q) ||
+              lane.landmark.toLowerCase().includes(q)
+            );
+          })
+        : [];
+    return { filteredLanes: list, recommended, matchingPaidLanes };
   }, [state, compact, locale, selectedArea, searchQuery, openOnly, parkingType, showClosed, sortBy, vehicleType, laneDistances, originPoint]);
 
   const resetFilters = () => {
@@ -297,14 +317,11 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       }}
       query={searchQuery}
       onQueryChange={setSearchQuery}
-      laneSuggestions={(state?.lanes ?? [])
-        .filter((lane) => parkingTypeFor(lane.feeType) === parkingType)
-        .filter((lane) => selectedArea === 'ALL' || lane.area === selectedArea)
-        .map((lane) => ({
-          id: lane.id,
-          name: getLaneName(lane, locale),
-          area: getAreaLabel(lane.area, locale),
-        }))}
+      laneSuggestions={(state?.lanes ?? []).map((lane) => ({
+        id: lane.id,
+        name: getLaneName(lane, locale),
+        area: `${getAreaLabel(lane.area, locale)} · ${parkingTypeFor(lane.feeType) === 'free' ? t('fee.free') : t('fee.paid')}`,
+      }))}
       onSelectLaneSuggestion={(item) => {
         handleSelectLane(item.id, true);
       }}
@@ -667,27 +684,30 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <EmptyState
                 icon={<Search className="w-6 h-6" aria-hidden="true" />}
                 title={
-                  parkingType === 'free'
-                    ? 'No free parking lanes available'
-                    : t('driver.noMatchTitle')
+                  parkingType === 'free' && matchingPaidLanes.length > 0
+                    ? 'Not a free lane — Paid parking available here'
+                    : parkingType === 'free'
+                      ? 'No free parking lanes available'
+                      : t('driver.noMatchTitle')
                 }
                 description={
-                  parkingType === 'free'
-                    ? 'No free lane matches your selection right now. Switch to Paid parking or try another area.'
-                    : t('driver.noMatchDesc')
+                  parkingType === 'free' && matchingPaidLanes.length > 0
+                    ? `${matchingPaidLanes.length === 1 ? `${getLaneName(matchingPaidLanes[0], locale)} is available as a Paid lane` : `${matchingPaidLanes.length} Paid lanes are available here`} (${matchingPaidLanes.reduce((sum, l) => sum + (vehicleType === '2W' ? l.free2W : l.free4W), 0)} ${vehicleType} spots free). Switch to Paid to view on the map.`
+                    : parkingType === 'free'
+                      ? 'No free lane matches your selection right now. Switch to Paid parking or try another area.'
+                      : t('driver.noMatchDesc')
                 }
                 action={
                   <div className="flex flex-wrap items-center justify-center gap-2">
-                    {parkingType === 'free' && (
+                    {parkingType === 'free' && matchingPaidLanes.length > 0 && (
                       <button
                         type="button"
                         onClick={() => {
                           setParkingType('paid');
-                          setSearchQuery('');
                         }}
                         className="px-5 py-2.5 text-label-md glass-cta"
                       >
-                        Search Paid Lanes
+                        Show Paid Parking
                       </button>
                     )}
                     <button
