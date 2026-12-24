@@ -192,7 +192,8 @@ const GullyPassContext = createContext<GullyPassContextValue | null>(null);
 
 function readStoredCheckInId(): string | null {
   try {
-    return window.localStorage.getItem(MY_CHECKIN_KEY);
+    window.localStorage.removeItem(MY_CHECKIN_KEY);
+    return window.sessionStorage.getItem(MY_CHECKIN_KEY);
   } catch {
     return null;
   }
@@ -200,8 +201,8 @@ function readStoredCheckInId(): string | null {
 
 function writeStoredCheckInId(id: string | null): void {
   try {
-    if (id) window.localStorage.setItem(MY_CHECKIN_KEY, id);
-    else window.localStorage.removeItem(MY_CHECKIN_KEY);
+    if (id) window.sessionStorage.setItem(MY_CHECKIN_KEY, id);
+    else window.sessionStorage.removeItem(MY_CHECKIN_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -209,7 +210,8 @@ function writeStoredCheckInId(id: string | null): void {
 
 function readStoredBookings(): DriverLocalBooking[] {
   try {
-    const raw = window.localStorage.getItem(MY_BOOKINGS_KEY);
+    window.localStorage.removeItem(MY_BOOKINGS_KEY);
+    const raw = window.sessionStorage.getItem(MY_BOOKINGS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -220,7 +222,7 @@ function readStoredBookings(): DriverLocalBooking[] {
 
 function writeStoredBookings(bookings: DriverLocalBooking[]): void {
   try {
-    window.localStorage.setItem(MY_BOOKINGS_KEY, JSON.stringify(bookings.slice(0, 30)));
+    window.sessionStorage.setItem(MY_BOOKINGS_KEY, JSON.stringify(bookings.slice(0, 30)));
   } catch {
     // Ignore storage errors
   }

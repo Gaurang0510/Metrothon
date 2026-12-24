@@ -30,7 +30,6 @@ import { useI18n } from '../i18n';
 import { getAreaLabel, getLaneLandmark, getLaneName } from '../i18n/locations';
 import { NagpurMap } from '../components/NagpurMap';
 import { ReserveSlotModal } from '../components/ReserveSlotModal';
-import { HowItWorksModal } from '../components/HowItWorksModal';
 import { LanePhotoGallery } from '../components/LanePhotoGallery';
 import { formatReportAge } from '../lib/formatAge';
 import { VoiceAssistantBar } from '../components/VoiceAssistantBar';
@@ -101,26 +100,12 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
   const [selectedArea, setSelectedArea] = useState<'ALL' | AreaId>('ALL');
   const [vehicleType, setVehicleTypeState] = useState<VehicleType>(() => readInitialVehicle());
-  const [showMore, setShowMore] = useState(false);
-  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [voiceAnswer, setVoiceAnswer] = useState<string | null>(null);
-  const [highContrast, setHighContrast] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem('gullypass_reduced_effects_v1') === '1';
-    } catch {
-      return false;
-    }
-  });
   const deepLinkedRef = useRef(false);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('reduced-effects', highContrast);
-    try {
-      window.localStorage.setItem('gullypass_reduced_effects_v1', highContrast ? '1' : '0');
-    } catch {
-      // Ignore storage errors
-    }
-  }, [highContrast]);
+    document.documentElement.classList.add('reduced-effects');
+  }, []);
 
   useEffect(() => {
     if (!state || deepLinkedRef.current) return;
@@ -201,8 +186,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     const list = state.lanes.filter((lane) => {
       if (selectedArea !== 'ALL' && lane.area !== selectedArea) return false;
       if (!showClosed && !lane.isLegalToday) return false;
-      if (!compact && parkingTypeFor(lane.feeType) !== parkingType) return false;
+      if (!compact && !q && parkingTypeFor(lane.feeType) !== parkingType) return false;
       const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
+      // Show only available lanes in the selected location unless the user explicitly searches by name
+      if (!q && (!lane.isLegalToday || lane.status === 'RED' || freeCount <= 0)) return false;
       if (openOnly && (!lane.isLegalToday || lane.status === 'RED' || freeCount <= 0)) return false;
       if (!q) return true;
       return (
@@ -310,6 +297,14 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       }}
       query={searchQuery}
       onQueryChange={setSearchQuery}
+      laneSuggestions={(state?.lanes ?? []).map((lane) => ({
+        id: lane.id,
+        name: getLaneName(lane, locale),
+        area: getAreaLabel(lane.area, locale),
+      }))}
+      onSelectLaneSuggestion={(item) => {
+        handleSelectLane(item.id, true);
+      }}
       hourlyRate={tariffShort}
       onFind={() => {
         setFocusLaneId(null);
@@ -424,7 +419,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       )}
 
       {/* Live Nagpur Bento Pulse Strip (Desktop & Tablet) */}
-      {!compact && showMore && (
+      {!compact && (
         <div className="hidden md:block">
           <BentoGrid>
             <BentoCard
@@ -935,22 +930,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         </div>
       </div>
 
-      {!compact && (
-        <div className="flex flex-wrap items-center gap-x-5 px-1 text-label-md font-semibold">
-          <button type="button" className="min-h-11" aria-expanded={showMore} onClick={() => setShowMore(!showMore)}>
-            {showMore ? t('hero.less') : t('hero.more')}
-          </button>
-          <button type="button" className="min-h-11" onClick={() => setHowItWorksOpen(true)}>
-            {t('howItWorks.btn')}
-          </button>
-          <button type="button" className="min-h-11 aria-pressed:underline" aria-pressed={highContrast} onClick={() => setHighContrast(!highContrast)}>
-            {t('driver.highContrast')}
-          </button>
-        </div>
-      )}
-
       {/* Reservations & QR Passes */}
-      {!compact && showMore && (
+      {!compact && (
         <>
           <ImpactPanel state={state} />
           <DriverBookingsSection
@@ -965,8 +946,6 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         initialVehicleType={reserveTarget?.vehicleType ?? vehicleType}
         onClose={() => setReserveTarget(null)}
       />
-
-      <HowItWorksModal open={howItWorksOpen} onClose={() => setHowItWorksOpen(false)} />
 
       {/* Lane Details Bottom Sheet */}
       <Drawer

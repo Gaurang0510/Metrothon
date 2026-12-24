@@ -30,6 +30,12 @@ function saveRecentSearch(term: string, prev: string[]): string[] {
   return next;
 }
 
+interface LaneSuggestion {
+  id: string;
+  name: string;
+  area: string;
+}
+
 interface FinderProps {
   area: AreaId | 'ALL';
   onAreaChange: (area: AreaId | 'ALL') => void;
@@ -40,6 +46,8 @@ interface FinderProps {
   hourlyRate: string;
   query: string;
   onQueryChange: (value: string) => void;
+  laneSuggestions: LaneSuggestion[];
+  onSelectLaneSuggestion?: (lane: LaneSuggestion) => void;
   onFind: () => void;
   children: ReactNode;
 }
@@ -50,11 +58,17 @@ const legendClass = 'text-sm font-semibold text-[var(--pe-ink-muted)] mb-2 px-1'
 
 export function ParkingFinder({
   area, onAreaChange, vehicle, onVehicleChange, parkingType, onParkingChange,
-  hourlyRate, query, onQueryChange, onFind, children,
+  hourlyRate, query, onQueryChange, laneSuggestions, onSelectLaneSuggestion, onFind, children,
 }: FinderProps) {
   const { t, locale } = useI18n();
-  const [recentSearches, setRecentSearches] = useState(readRecentSearches);
+  const [, setRecentSearches] = useState(readRecentSearches);
   const [searchFocused, setSearchFocused] = useState(false);
+
+  const matchingSuggestions = laneSuggestions.filter((item) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return item.name.toLowerCase().includes(q) || item.area.toLowerCase().includes(q);
+  });
 
   return (
     <section
@@ -145,15 +159,26 @@ export function ParkingFinder({
               <X className="size-5" aria-hidden="true" />
             </button>
           )}
-          {searchFocused && !query && recentSearches.length > 0 && (
-            <div className="absolute left-0 right-0 top-full mt-2 glass-strong rounded-2xl p-4">
-              <p className="text-sm font-semibold mb-2">{t('driver.recent')}</p>
-              <div className="flex flex-wrap gap-2">
-                {recentSearches.map((term) => (
-                  <button key={term} type="button" className="glass-pill px-3 py-2 rounded-full text-sm break-all" onClick={() => {
-                    onQueryChange(term);
-                    setSearchFocused(false);
-                  }}>{term}</button>
+          {searchFocused && matchingSuggestions.length > 0 && (
+            <div className="absolute left-0 right-0 top-full mt-2 glass-strong rounded-2xl p-3 max-h-64 overflow-y-auto z-30 shadow-lg">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--pe-ink-muted)] px-2 mb-1.5">
+                {t('driver.results', { count: matchingSuggestions.length })}
+              </p>
+              <div className="flex flex-col gap-1">
+                {matchingSuggestions.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--pe-surface-subtle)] flex items-center justify-between gap-2 text-sm font-medium text-[var(--pe-ink)] transition-colors"
+                    onClick={() => {
+                      onQueryChange(item.name);
+                      setSearchFocused(false);
+                      onSelectLaneSuggestion?.(item);
+                    }}
+                  >
+                    <span className="truncate">{item.name}</span>
+                    <span className="text-xs text-[var(--pe-ink-muted)] shrink-0">{item.area}</span>
+                  </button>
                 ))}
               </div>
             </div>
