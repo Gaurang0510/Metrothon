@@ -88,6 +88,10 @@ function formatDistance(meters: number): string {
   return `${Math.round(meters)} m`;
 }
 
+function computeWalkMinutes(meters: number): number {
+  return Math.max(1, Math.round(meters / 80));
+}
+
 function findNearestFreeLane(
   lanes: ComputedLane[],
   vehicleType: VehicleType,
@@ -281,15 +285,15 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
   const laneDistances = useMemo(() => {
     const map = new Map<string, number>();
-    if (!state) return map;
+    if (!state || !userLocation) return map;
     for (const lane of state.lanes) {
       map.set(
         lane.id,
-        haversineDistanceMeters(originPoint[0], originPoint[1], lane.center[0], lane.center[1])
+        haversineDistanceMeters(userLocation[0], userLocation[1], lane.center[0], lane.center[1])
       );
     }
     return map;
-  }, [state, originPoint]);
+  }, [state, userLocation]);
 
   const filteredLanes = useMemo(() => {
     if (!state) return [];
@@ -614,13 +618,18 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             if (match) {
               setSelectedLaneId(match.id);
               const spots = nextVeh === '2W' ? match.free2W : match.free4W;
-              const dist = Math.round(laneDistances.get(match.id) ?? 0);
+              const rawDist = laneDistances.get(match.id);
               setVoiceAnswer(
-                t('voice.answerSpoken', {
-                  lane: getLaneName(match, locale),
-                  dist,
-                  spots,
-                })
+                rawDist !== undefined
+                  ? t('voice.answerSpoken', {
+                      lane: getLaneName(match, locale),
+                      dist: Math.round(rawDist),
+                      spots,
+                    })
+                  : t('voice.answerSpokenNoDist', {
+                      lane: getLaneName(match, locale),
+                      spots,
+                    })
               );
             }
           }}
@@ -668,11 +677,16 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   {getLaneName(recommended, locale)}
                 </h1>
                 <p className="text-body-md text-[var(--pe-ink-muted)] mt-1.5">
-                  {t('hero.metersAway', { m: Math.round(laneDistances.get(recommended.id) ?? 0) })} ·{' '}
-                  {t('hero.aboutSpots', {
-                    n: vehicleType === '2W' ? recommended.free2W : recommended.free4W,
-                  })}{' '}
-                  · {formatReportAge(recommended.minutesSinceUpdate, t)}
+                  {(() => {
+                    const heroDist = laneDistances.get(recommended.id);
+                    const spotsText = t('hero.aboutSpots', {
+                      n: vehicleType === '2W' ? recommended.free2W : recommended.free4W,
+                    });
+                    const ageText = formatReportAge(recommended.minutesSinceUpdate, t);
+                    return heroDist !== undefined
+                      ? `${formatDistance(heroDist)} · ${spotsText} · ${ageText}`
+                      : `${spotsText} · ${ageText}`;
+                  })()}
                 </p>
                 <div className="mt-2">
                   <DataSourceBadge lane={recommended} />
@@ -1483,7 +1497,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               const isSelected = selectedLaneId === lane.id;
               const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
               const capCount = vehicleType === '2W' ? lane.capacity2W : lane.capacity4W;
-              const distM = laneDistances.get(lane.id) ?? 0;
+              const distM = laneDistances.get(lane.id);
+              const walkMin = distM !== undefined ? computeWalkMinutes(distM) : lane.walkMinutes;
               const canCheckIn = lane.isLegalToday && lane.status !== 'RED' && freeCount > 0;
               const ruleTag =
                 lane.rule === 'all_days'
@@ -1547,7 +1562,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                     <div className="flex flex-col items-center gap-0.5">
                       <Footprints className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
                       <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
-                        {lane.walkMinutes}m
+                        {walkMin} min
                       </span>
                       <span className="text-[10px] text-[var(--pe-ink-muted)]">{t('driver.metricWalk')}</span>
                     </div>
@@ -1580,20 +1595,22 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   {/* Subtle occupancy bar */}
                   <OccupancyBar free={freeCount} capacity={capCount} status={lane.status} />
 
-                  {/* Signature dashed walking-distance connector (from reference UI) */}
-                  <div className="flex items-center gap-2 px-1 text-[12px] text-[var(--pe-ink-muted)]">
-                    <Footprints className="w-3.5 h-3.5 text-[var(--pe-ink-soft)] shrink-0" aria-hidden="true" />
-                    <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
-                    <span className="font-mono font-semibold text-[var(--pe-ink)] tabular-nums px-1">
-                      {formatDistance(distM)}
-                    </span>
-                    <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
-                    {vehicleType === '2W' ? (
-                      <Bike className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Car className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
-                    )}
-                  </div>
+                  {/* Signature dashed walking-distance connector (shown only when location is available) */}
+                  {distM !== undefined && (
+                    <div className="flex items-center gap-2 px-1 text-[12px] text-[var(--pe-ink-muted)]">
+                      <Footprints className="w-3.5 h-3.5 text-[var(--pe-ink-soft)] shrink-0" aria-hidden="true" />
+                      <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
+                      <span className="font-mono font-semibold text-[var(--pe-ink)] tabular-nums px-1">
+                        {formatDistance(distM)}
+                      </span>
+                      <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
+                      {vehicleType === '2W' ? (
+                        <Bike className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Car className="w-3.5 h-3.5 text-[#10b981] shrink-0" aria-hidden="true" />
+                      )}
+                    </div>
+                  )}
 
                   {/* Crisp High-Contrast Pill CTAs */}
                   <div
@@ -1783,7 +1800,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         {detailLane && (() => {
           const dFree = vehicleType === '2W' ? detailLane.free2W : detailLane.free4W;
           const dCap = vehicleType === '2W' ? detailLane.capacity2W : detailLane.capacity4W;
-          const dDist = laneDistances.get(detailLane.id) ?? 0;
+          const dDist = laneDistances.get(detailLane.id);
+          const dWalk = dDist !== undefined ? computeWalkMinutes(dDist) : detailLane.walkMinutes;
           return (
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-2">
@@ -1843,7 +1861,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 <Footprints className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
                 <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
                 <span className="font-mono font-semibold text-[var(--pe-ink)] tabular-nums">
-                  {formatDistance(dDist)} · {t('common.minWalk', { min: detailLane.walkMinutes })}
+                  {dDist !== undefined
+                    ? `${formatDistance(dDist)} · ${t('common.minWalk', { min: dWalk })}`
+                    : t('common.minWalk', { min: dWalk })}
                 </span>
                 <span className="flex-1 border-b border-dashed border-[var(--pe-border-strong)]" />
                 <ParkingSquare className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />

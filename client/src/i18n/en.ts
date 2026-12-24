@@ -475,6 +475,7 @@ export const en = {
   'voice.askVehicle': 'Two-wheeler or four-wheeler?',
   'voice.askArea': 'Near you or Sitabuldi?',
   'voice.answerSpoken': 'Park at {lane}, {dist} meters away, about {spots} spots open.',
+  'voice.answerSpokenNoDist': 'Park at {lane}, about {spots} spots open.',
 
   // Step 9: Impact panel
   'impact.title': 'Live Pilot Impact',

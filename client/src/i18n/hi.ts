@@ -452,6 +452,7 @@ export const hi: Record<TranslationKey, string> = {
   'voice.askVehicle': 'दोपहिया या चारपहिया?',
   'voice.askArea': 'आपके पास या सीताबर्डी?',
   'voice.answerSpoken': '{lane} पर पार्क करें, {dist} मीटर दूर, लगभग {spots} जगह खाली है।',
+  'voice.answerSpokenNoDist': '{lane} पर पार्क करें, लगभग {spots} जगह खाली है।',
 
   'impact.title': 'लाइव पायलट प्रभाव',
   'impact.sampleBadge': 'नमूना डेटा',
