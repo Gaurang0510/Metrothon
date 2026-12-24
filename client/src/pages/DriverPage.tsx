@@ -471,6 +471,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     .reduce((sum, l) => sum + (vehicleType === '2W' ? l.free2W : l.free4W), 0);
   const tariffText = vehicleType === '2W' ? '₹10/hr' : '₹30/hr';
   const tariffShort = vehicleType === '2W' ? '₹10/h' : '₹30/h';
+  const activeContextLane = state.lanes.find((l) => l.id === selectedLaneId) ?? recommended;
+  const isFreeContext = freeOnly || activeContextLane?.feeType === 'free';
 
   const quickSuggestions = ['Sitabuldi', 'Dharampeth', 'Sadar', 'Variety Square', 'Zenda Chowk'];
 
@@ -826,16 +828,18 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               accent="neutral"
               eyebrow={t('driver.todayRuleTitle')}
               title={t('nav.dayBadge', { parity: t(`parity.${state.effectiveParity}`) })}
-              description={t('driver.tariffSub')}
+              description={isFreeContext ? t('fee.freeNoBooking') : t('driver.tariffSub')}
               icon={<ShieldCheck className="w-4 h-4" aria-hidden="true" />}
               header={
                 <div className="flex items-baseline gap-2">
                   <span className="font-mono text-2xl font-bold text-[var(--pe-ink)]">
-                    {tariffShort}
+                    {isFreeContext ? t('fee.free') : tariffShort}
                   </span>
-                  <span className="text-label-sm text-[var(--pe-ink-muted)]">
-                    {t('driver.rateLabel', { vehicle: vehicleType })}
-                  </span>
+                  {!isFreeContext && (
+                    <span className="text-label-sm text-[var(--pe-ink-muted)]">
+                      {t('driver.rateLabel', { vehicle: vehicleType })}
+                    </span>
+                  )}
                 </div>
               }
             />
@@ -853,7 +857,9 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               </h1>
               <p className="text-body-md text-[var(--pe-ink-muted)]">
                 {t('driver.spotsOpenSummary', { free: totalLegalFree, vehicle: vehicleType, lanes: openLaneCount })} ·{' '}
-                <span className="font-mono font-semibold text-[var(--pe-ink)]">{tariffText}</span>
+                <span className="font-mono font-semibold text-[var(--pe-ink)]">
+                  {isFreeContext ? t('fee.free') : tariffText}
+                </span>
               </p>
             </div>
 
@@ -1011,7 +1017,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 >
                   <Bike className="w-4 h-4" aria-hidden="true" />
                   <span>2W</span>
-                  <span className="hidden sm:inline">· ₹10/h</span>
+                  {!isFreeContext && <span className="hidden sm:inline">· ₹10/h</span>}
                 </button>
                 <button
                   type="button"
@@ -1024,7 +1030,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                 >
                   <Car className="w-4 h-4" aria-hidden="true" />
                   <span>4W</span>
-                  <span className="hidden sm:inline">· ₹30/h</span>
+                  {!isFreeContext && <span className="hidden sm:inline">· ₹30/h</span>}
                 </button>
               </div>
 
@@ -1401,14 +1407,25 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handleOpenReserve(recommended, vehicleType)}
-              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 text-label-sm glass-cta"
-            >
-              <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Reserve · {tariffShort}</span>
-            </button>
+            {recommended.feeType !== 'free' ? (
+              <button
+                type="button"
+                onClick={() => handleOpenReserve(recommended, vehicleType)}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-label-sm glass-cta"
+              >
+                <CalendarPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Reserve · {tariffShort}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleMapCheckIn(recommended, vehicleType)}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 text-label-sm glass-cta"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t('driver.parkedHere')}</span>
+              </button>
+            )}
             <a
               href={recommended.googleMapsUrl}
               target="_blank"
