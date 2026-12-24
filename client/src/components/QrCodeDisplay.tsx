@@ -43,7 +43,7 @@ export function QrCodeDisplay({
   if (!dataUrl) {
     return (
       <div
-        className="flex items-center justify-center rounded-xl border border-[#e5eae7] skeleton text-label-sm text-[#64748b]"
+        className="flex items-center justify-center rounded-xl border border-[#e5eae7] skeleton text-label-sm text-[#475569]"
         style={{ width: size, height: size }}
       >
         Generating QR...

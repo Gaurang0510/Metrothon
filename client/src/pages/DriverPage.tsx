@@ -867,8 +867,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-inset text-[var(--pe-ink)] text-label-sm font-semibold">
                 <ShieldCheck className="w-4 h-4 text-[#10b981] shrink-0" aria-hidden="true" />
                 <span>
-                  {t('driver.legalBadge', { parity: state.effectiveParity })}
-                  {state.parityOverride !== 'AUTO' ? ` (${t('driver.adminOverride')})` : ''}
+                  {state.effectiveParity === 'ODD' ? t('rule.oddToday') : t('rule.evenToday')}
                 </span>
               </span>
               <button
@@ -882,7 +881,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             </div>
           </div>
 
-          <h1 className="sr-only md:hidden">Find legal parking in Nagpur</h1>
+          <h1 className="sr-only md:hidden">{t('driver.heroTitle')}</h1>
 
           {/* Search + Location + Vehicle Pill Toggle */}
           <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
@@ -1553,16 +1552,15 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       <p className="text-label-sm text-[var(--pe-ink-muted)] mt-0.5 truncate">
                         {getAreaLabel(lane.area, locale)} · {getLaneLandmark(lane, locale)}
                       </p>
+                      <p className="text-label-sm text-[var(--pe-ink-soft)] mt-1">
+                        {t('nav.dayBadge', { parity: t(`parity.${state.effectiveParity}`) })}. {ruleTag}.
+                      </p>
                       {!lane.feeVerified && (
-                        <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">
+                        <p className="text-label-sm text-amber-800 dark:text-amber-200 mt-1">
                           {t('fee.notVerified')}
                         </p>
                       )}
                     </div>
-
-                    <span className="px-2.5 py-1 rounded-full glass-inset font-mono text-[10px] font-bold tracking-wide text-[var(--pe-ink-soft)] shrink-0">
-                      {ruleTag}
-                    </span>
                   </div>
 
                   {/* Signature 4-Column Frosted Metric Strip */}
@@ -1572,21 +1570,21 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
                         {lane.status === 'DISABLED' ? '—' : `${freeCount}/${capCount}`}
                       </span>
-                      <span className="text-[10px] text-[var(--pe-ink-muted)]">{t('driver.metricOpen')}</span>
+                      <span className="text-label-sm text-[var(--pe-ink-muted)]">{t('driver.metricOpen')}</span>
                     </div>
                     <div className="flex flex-col items-center gap-0.5">
                       <Footprints className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
                       <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
                         {walkMin} min
                       </span>
-                      <span className="text-[10px] text-[var(--pe-ink-muted)]">{t('driver.metricWalk')}</span>
+                      <span className="text-label-sm text-[var(--pe-ink-muted)]">{t('driver.metricWalk')}</span>
                     </div>
                     <div className="flex flex-col items-center gap-0.5">
                       <IndianRupee className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
                       <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
                         {lane.feeType === 'free' ? t('fee.free') : tariffShort}
                       </span>
-                      <span className="text-[10px] text-[var(--pe-ink-muted)]">{vehicleType}</span>
+                      <span className="text-label-sm text-[var(--pe-ink-muted)]">{vehicleType}</span>
                     </div>
                     <div className="flex flex-col items-center gap-0.5">
                       <ShieldCheck className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
@@ -1595,12 +1593,12 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                           <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
                             {lane.confidence}%
                           </span>
-                          <span className="text-[10px] text-[var(--pe-ink-muted)]">
+                          <span className="text-label-sm text-[var(--pe-ink-muted)]">
                             {formatReportAge(lane.minutesSinceUpdate, t)}
                           </span>
                         </>
                       ) : (
-                        <span className="text-[10px] font-medium text-[var(--pe-ink-muted)] leading-tight">
+                        <span className="text-label-sm font-medium text-[var(--pe-ink-muted)] leading-tight">
                           {t('age.noRecentEstimate')}
                         </span>
                       )}

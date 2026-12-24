@@ -4,7 +4,7 @@ export const en = {
   'nav.captain': 'Captain',
   'nav.admin': 'Admin',
   'nav.demo': 'Demo',
-  'nav.dayBadge': '{parity} Day',
+  'nav.dayBadge': 'Today is an {parity} date',
 
   // Common
   'common.all': 'All',
@@ -50,8 +50,8 @@ export const en = {
   'driver.checkoutDenied': 'Use the same browser you checked in with before your pass expires.',
   'driver.otherLanes': 'Other lanes in {area}',
   'driver.noOpenLanes': 'No legal {vehicle} side lanes are currently open in {area}. Try switching area or vehicle type.',
-  'driver.legalBadge': '{parity} Day Legal',
-  'driver.adminOverride': 'Admin override',
+  'driver.legalBadge': 'Today is an {parity} date',
+  'driver.adminOverride': 'Manual setting',
   'driver.mapHint': 'Click any colored lane or pulsing pin to inspect live spots, reserve a time slot, or open Google Maps.',
   'driver.myBookings': 'My Reservations & QR Passes',
   'driver.noBookings': 'No reserved slots yet. Tap "Reserve Slot" on any legal lane to book a custom time window and get a unique QR pass.',
@@ -187,8 +187,8 @@ export const en = {
   'penalty.colHeader': 'Penalty',
 
   // Parity labels
-  'parity.ODD': 'Odd',
-  'parity.EVEN': 'Even',
+  'parity.ODD': 'odd',
+  'parity.EVEN': 'even',
 
   // Extended navigation & theme
   'brand.tagline': 'Nagpur Smart Parking',
@@ -223,7 +223,7 @@ export const en = {
   'laneStatus.DISABLED': 'Closed today',
 
   // Driver page extended
-  'driver.heroTitle': 'Find legal parking in Nagpur',
+  'driver.heroTitle': 'Find side-lane parking in Nagpur',
   'driver.spotsFree': '{vehicle} spots free',
   'driver.spotsOpenSummary': '{free} {vehicle} spots open across {lanes} legal lanes',
   'driver.liveAvail': 'Live Availability',
@@ -267,9 +267,9 @@ export const en = {
   'driver.bestMatchTap': 'Best {vehicle} Match · Tap for details',
   'driver.noMatchTitle': 'No matching parking lanes',
   'driver.noMatchDesc': 'Try clearing a filter, switching vehicle type, or searching another Nagpur area.',
-  'driver.ruleAllDays': 'ALL DAYS',
-  'driver.ruleEvenOnly': 'EVEN ONLY',
-  'driver.ruleOddOnly': 'ODD ONLY',
+  'driver.ruleAllDays': 'Open every day',
+  'driver.ruleEvenOnly': 'This lane is open on even dates only',
+  'driver.ruleOddOnly': 'This lane is open on odd dates only',
   'driver.metricOpen': 'Open',
   'driver.metricWalk': 'Walk',
   'driver.metricConf': 'Conf',

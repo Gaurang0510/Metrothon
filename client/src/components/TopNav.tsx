@@ -103,9 +103,9 @@ export function TopNav() {
             <span>{connected ? t('nav.live') : t('nav.syncing')}</span>
           </span>
 
-          {/* Odd/Even Day Pill */}
+          {/* Plain Date Rule Pill */}
           <span
-            className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full glass-pill text-[var(--pe-ink)] text-[11px] font-semibold whitespace-nowrap"
+            className="hidden sm:inline-flex items-center px-3 py-1 rounded-full glass-pill text-[var(--pe-ink)] text-label-sm font-semibold whitespace-nowrap"
             title="Active alternate-day parking rule"
           >
             {t('nav.dayBadge', { parity: t(`parity.${parity}`) })}

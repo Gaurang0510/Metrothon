@@ -119,8 +119,8 @@
   --pe-glass-shadow-elevated: 0 24px 54px -14px rgba(16, 42, 42, 0.2), 0 4px 14px rgba(16, 42, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 
   --pe-ink: #122120;
-  --pe-ink-muted: #5a6a66;
-  --pe-ink-soft: #3f4f4b;
+  --pe-ink-muted: #3f4e4a;
+  --pe-ink-soft: #293532;
 
   --pe-cta-bg: #122120;
   --pe-cta-bg-hover: #087f5b;
@@ -187,8 +187,8 @@
   --pe-glass-shadow-elevated: 0 28px 64px -14px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 
   --pe-ink: #f4f7f5;
-  --pe-ink-muted: #a1ada8;
-  --pe-ink-soft: #cfd8d4;
+  --pe-ink-muted: #b8c4bf;
+  --pe-ink-soft: #dde5e2;
 
   /* Crisp white pill primary CTAs just like the reference UI */
   --pe-cta-bg: #f8faf9;
@@ -472,38 +472,38 @@
 
 .text-title-lg {
   font-family: var(--font-headline);
-  font-size: 18px;
-  line-height: 24px;
+  font-size: 20px;
+  line-height: 26px;
   letter-spacing: -0.015em;
   font-weight: 700;
 }
 
 .text-title-md {
   font-family: var(--font-title);
-  font-size: 15px;
-  line-height: 21px;
+  font-size: 17px;
+  line-height: 24px;
   letter-spacing: -0.005em;
   font-weight: 600;
 }
 
 .text-body-md {
   font-family: var(--font-body);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 16px;
+  line-height: 24px;
   font-weight: 400;
 }
 
 .text-label-md {
   font-family: var(--font-label);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
 }
 
 .text-label-sm {
   font-family: var(--font-label);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 500;
 }
 

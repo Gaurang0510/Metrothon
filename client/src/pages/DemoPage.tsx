@@ -19,7 +19,7 @@ export function DemoPage() {
             <Sparkles className="w-5 h-5 text-[#087f5b]" aria-hidden="true" />
             <span>Live Split-Screen {t('nav.demo')}</span>
           </h1>
-          <p className="text-body-md text-[#64748b] mt-0.5">
+          <p className="text-body-md text-[#475569] mt-0.5">
             Watch real-time updates propagate instantaneously across Driver, Captain, and Admin views.
           </p>
         </div>
