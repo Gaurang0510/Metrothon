@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bike,
@@ -28,6 +28,7 @@ interface ReserveSlotModalProps {
   lane: ComputedLane | null;
   initialVehicleType: VehicleType;
   onClose: () => void;
+  onSwitchLane: (lane: ComputedLane, vehicle: VehicleType) => void;
 }
 
 function toDateInputValue(d: Date): string {
@@ -55,7 +56,7 @@ function formatDateTime(ts: number): string {
   }
 }
 
-export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveSlotModalProps) {
+export function ReserveSlotModal({ lane, initialVehicleType, onClose, onSwitchLane }: ReserveSlotModalProps) {
   const { checkBookingAvailability, createBooking } = useGullyPass();
   const { t, locale } = useI18n();
 
@@ -78,6 +79,8 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
   const [availability, setAvailability] = useState<AvailabilityResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const switchButton = useRef<HTMLButtonElement>(null);
+  const [alternative, setAlternative] = useState<ComputedLane | null>(null);
   const [formError, setFormError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{
     name?: string;
@@ -90,9 +93,14 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
     setVehicleType(initialVehicleType);
     setStep('SLOT');
     setConfirmed(null);
+    setAlternative(null);
     setFormError('');
     setFieldErrors({});
   }, [lane, initialVehicleType]);
+
+  useEffect(() => {
+    if (alternative) switchButton.current?.focus();
+  }, [alternative]);
 
   const durationMinutes = useMemo(() => {
     if (durationPreset === 'CUSTOM') {
@@ -160,6 +168,7 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAlternative(null);
     setFormError('');
     if (!validateDetails()) return;
     setSubmitting(true);
@@ -174,6 +183,8 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
     });
     setSubmitting(false);
     if (!res.ok || !res.booking) {
+      const options = res.alternatives ?? [];
+      setAlternative(options.find(option => option.feeType !== 'free') ?? options[0] ?? null);
       setFormError(res.error ?? 'Could not complete reservation. Please try again.');
       return;
     }
@@ -482,7 +493,11 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                       <button
                         type="button"
                         disabled={checking || (availability !== null && !availability.available)}
-                        onClick={() => setStep('DETAILS')}
+                        onClick={() => {
+                          setAlternative(null);
+                          setFormError('');
+                          setStep('DETAILS');
+                        }}
                         className="px-6 py-2.5 text-label-md glass-cta disabled:opacity-45"
                       >
                         {t('booking.continue')}
@@ -618,13 +633,21 @@ export function ReserveSlotModal({ lane, initialVehicleType, onClose }: ReserveS
                     >
                       {t('common.back')}
                     </button>
-                    <button
-                      type="submit"
-                      disabled={submitting || (availability !== null && !availability.available)}
-                      className="px-6 py-2.5 text-label-md glass-cta disabled:opacity-50"
-                    >
-                      {submitting ? t('booking.confirming') : `${t('booking.confirmBtn')} · ₹${estimatedCharge}`}
-                    </button>
+                    {alternative ? (
+                      <button ref={switchButton} type="button" className="min-h-12 px-4 py-2 text-label-md glass-cta"
+                        onClick={() => onSwitchLane(alternative, vehicleType)}>
+                        {t('intent.switch', { lane: getLaneName(alternative, locale) })}
+                        {alternative.feeType === 'free' && ` · ${t('fee.free')}`}
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={submitting || (availability !== null && !availability.available)}
+                        className="px-6 py-2.5 text-label-md glass-cta disabled:opacity-50"
+                      >
+                        {submitting ? t('booking.confirming') : `${t('booking.confirmBtn')} · ₹${estimatedCharge}`}
+                      </button>
+                    )}
                   </div>
                 </>
               )}

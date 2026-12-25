@@ -9,7 +9,7 @@ import { GullyPassDB } from '../src/db.ts';
 // Never use configured credentials, SMS providers or the configured database in tests.
 const testEnv = {
   NODE_ENV: 'production', VERCEL: '1', VERCEL_ENV: 'production',
-  ADMIN_PASSCODE: '', DEMO_MODE: '', ALLOW_PREVIEW_OTP: '', SMS_WEBHOOK_URL: '', SMS_API_KEY: '',
+  ADMIN_PASSCODE: '', DEMO_MODE: '', ALLOW_PREVIEW_OTP: '', SMS_WEBHOOK_URL: '', SMS_API_KEY: '', GEMINI_API_KEY: '',
 };
 Object.assign(process.env, testEnv);
 const { createApp } = await import('../src/index.ts');
@@ -27,13 +27,13 @@ const hash = (value) => createHash('sha256').update(value).digest('hex');
 function fixture() {
   const rows = {
     lanes: [{
-      id: laneId, name: 'Test Lane', area: 'Sadar', center: [21.16, 79.08], rule: 'all_days',
+      id: laneId, name: 'Test Lane', landmark: 'Library', walk_minutes: 3, area: 'Sadar', center: [21.16, 79.08], rule: 'all_days',
       capacity_2w: 10, capacity_4w: 10, captain_status: 'EMPTY', last_reported_at: Date.now(), fee_type: 'reservable',
     }],
     system_events: [{ id: 'old', is_public: false, title: 'BKG-OLD', detail: 'MH31OLD' }],
     reward_claims: [{ id: 'claim-1', operator: 'Jio', phone: mobile, amount: 50, claimed_at: Date.now() }],
     app_settings: [], check_ins: [], captains: [], captain_sessions: [], admin_sessions: [], admin_credentials: [],
-    otp_challenges: [], bookings: [], parking_records: [], audit_logs: [],
+    otp_challenges: [], bookings: [], lane_intents: [], parking_records: [], audit_logs: [],
   };
   const attempts = new Map();
   const client = createClient('https://test.invalid', 'fake', {
@@ -48,9 +48,37 @@ function fixture() {
           attempts.set(body.p_bucket, count);
           return Response.json(count > body.p_limit ? 60 : 0);
         }
+        if (table === 'lane_peak_claims') return Response.json(0);
+        if (table === 'lane_demand') {
+          return Response.json(rows.lanes.map(lane => {
+            const active = rows.lane_intents.filter(i => i.lane_id === lane.id && i.status === 'ACTIVE' && i.expires_at > Date.now());
+            return { lane_id: lane.id, en_route_2w: active.filter(i => i.vehicle_type === '2W').length,
+              en_route_4w: active.filter(i => i.vehicle_type === '4W').length };
+          }));
+        }
+        if (table === 'register_lane_intent') {
+          const expires_at = Date.now() + 600000;
+          for (const row of rows.lane_intents) {
+            if (row.device_hash === body.p_device_hash && row.status === 'ACTIVE') row.status = 'CANCELLED';
+          }
+          rows.lane_intents.push({ lane_id: body.p_lane_id, device_hash: body.p_device_hash, source: body.p_source,
+            vehicle_type: body.p_vehicle_type, status: 'ACTIVE', expires_at });
+          return Response.json(expires_at);
+        }
+        if (table === 'create_checkin_atomic' || table === 'create_booking_atomic') {
+          const row = body.p_checkin ?? body.p_booking;
+          const records = body.p_checkin ? rows.check_ins : rows.bookings;
+          const taken = records.filter(item => item.lane_id === row.lane_id && item.vehicle_type === row.vehicle_type);
+          if (taken.length >= body.p_limit) {
+            return Response.json({ code: 'PT409', message: 'LANE_FULL' }, { status: 409 });
+          }
+          records.push(row);
+          return Response.json(body.p_checkin ? row.id : row);
+        }
         const matches = rows[table].filter(row => {
           for (const [key, filter] of url.searchParams) {
             if (filter.startsWith('eq.') && String(row[key]) !== filter.slice(3)) return false;
+            if (filter.startsWith('lte.') && !(row[key] <= Number(filter.slice(4)))) return false;
             if (filter.startsWith('gt.') && !(row[key] > Number(filter.slice(3)))) return false;
           }
           return true;
@@ -119,6 +147,7 @@ test('public state, SSE and nested snapshots omit claim phones and old and new b
 
 test('checkout requires the matching browser cookie and cannot be replayed', async t => {
   const { api, rows } = await setup(t);
+  rows.lanes[0].fee_type = 'free';
   const checkIn = () => api('checkin', { laneId, vehicleType: '2W', driverLabel: 'private-label' });
   const first = await checkIn();
   const second = await checkIn();
@@ -262,7 +291,8 @@ test('admin-created Captains can use a working SMS gateway without a preview', a
 });
 
 test('production ignores an existing local setup and its session', async t => {
-  const { api } = await setup(t);
+  const { api, rows } = await setup(t);
+  rows.lanes[0].fee_type = 'free';
   Object.assign(process.env, { NODE_ENV: 'development', VERCEL: '', VERCEL_ENV: '' });
   const passcode = randomBytes(24).toString('hex');
   const local = await api('admin/auth/setup', { passcode });
@@ -278,7 +308,8 @@ test('production ignores an existing local setup and its session', async t => {
 });
 
 test('public POST endpoints enforce rate limits per device id and IP, and ADMIN_PASSCODE blocks setup in dev', async t => {
-  const { api } = await setup(t);
+  const { api, rows } = await setup(t);
+  rows.lanes[0].fee_type = 'free';
   Object.assign(process.env, { NODE_ENV: 'development', VERCEL: '', VERCEL_ENV: '', ADMIN_PASSCODE: 'dev-secret-123' });
   assert.equal((await api('admin/auth/setup', { passcode: 'another-passcode' })).status, 403);
 
@@ -324,4 +355,68 @@ test('demo endpoints never weaken real admin or allow demo captain in production
   assert.equal((await api('demo/captain/login', {})).status, 403);
   process.env.ADMIN_PASSCODE = 'real-admin-pass';
   assert.equal((await api('demo/admin/login', { passcode: 'demo-only-pass' })).status, 403);
+});
+
+test('intent API limits each device to one lane, returns alternatives and keeps device hashes private', async t => {
+  const { api, rows } = await setup(t);
+  const lane = rows.lanes[0];
+  lane.fee_type = 'free';
+  lane.capacity_4w = 1;
+  rows.lanes.push({ ...lane, id: 'near', center: [21.161, 79.08] }, { ...lane, id: 'far', center: [21.165, 79.08] });
+  const first = { 'x-device-id': 'driver-test-01' };
+  const second = { 'x-device-id': 'driver-test-02' };
+  const path = 'lanes/' + laneId + '/intent';
+  const intent = { vehicleType: '4W' };
+  assert.equal((await api(path, { ...intent, source: 'INVALID' }, first)).status, 400);
+  assert.equal((await api(path, intent, first)).data.lane.enRoute4W, 1);
+  const busy = await api(path, intent, second);
+  assert.equal(busy.data.lane.enRoute4W, 2);
+  assert.equal(busy.data.lane.demandLevel, 'HIGH_CONTENTION');
+  assert.deepEqual(busy.data.alternatives.map(item => item.id), ['near', 'far']);
+  await api('lanes/near/intent', intent, first);
+  await api(path, undefined, first, 'DELETE');
+  const state = (await api('state')).data;
+  assert.deepEqual(state.lanes.map(item => item.enRoute4W), [1, 1, 0]);
+  for (const row of rows.lane_intents) {
+    assert.match(row.device_hash, /^[a-f0-9]{64}$/);
+    assert.ok(!JSON.stringify(state).includes(row.device_hash));
+  }
+  await api(path, undefined, second, 'DELETE');
+  assert.equal((await api('state')).data.lanes[0].enRoute4W, 0);
+  for (let i = 0; i < 28; i++) await api(path, intent, second);
+  assert.equal((await api(path, intent, second)).status, 429);
+});
+
+test('full check-ins and bookings both return two alternatives on RPC conflict', async t => {
+  const { api, rows } = await setup(t);
+  const lane = rows.lanes[0];
+  rows.lanes.push({ ...lane, id: 'near' }, { ...lane, id: 'other' });
+  lane.capacity_2w = 0;
+  const startTime = Date.now() + 60000;
+  const booking = await api('bookings', {
+    laneId, vehicleType: '2W', vehicleReg: 'MH31XY1234', driverName: 'Test Driver',
+    driverMobile: mobile, startTime, endTime: startTime + 3600000,
+  });
+  lane.fee_type = 'free';
+  const checkin = await api('checkin', { laneId, vehicleType: '2W' });
+  for (const result of [booking, checkin]) {
+    assert.equal(result.status, 409);
+    assert.deepEqual(result.data.alternatives.map(item => item.id), ['near', 'other']);
+  }
+});
+
+test('WhatsApp and voice suggest a paid option when free lanes are saturated', async t => {
+  const { api, rows } = await setup(t);
+  const lane = rows.lanes[0];
+  rows.lanes.push({ ...lane, id: 'paid', name: 'Paid Lane' });
+  lane.fee_type = 'free';
+  lane.capacity_4w = 1;
+  await api('lanes/' + laneId + '/intent', { vehicleType: '4W' }, { 'x-device-id': 'driver-test-01' });
+  const message = await api('whatsapp', { message: 'PARK 4W' }, { 'x-device-id': 'driver-test-02' });
+  assert.equal(message.data.lane.id, 'paid');
+  assert.match(message.data.reply, /paid/i);
+  const voice = await api('ai/assist', { transcript: 'find free car parking in Sadar' }, { 'x-device-id': 'driver-test-03' });
+  assert.equal(voice.data.laneId, 'paid');
+  assert.match(voice.data.spokenReply, /paid/i);
+  assert.deepEqual(rows.lane_intents.map(item => item.source), ['WEB', 'WHATSAPP', 'VOICE']);
 });

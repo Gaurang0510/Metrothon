@@ -426,7 +426,8 @@ export function parseWebsiteVoiceCommand(
   lanes?: ComputedLane[],
   locale: VoiceLocaleTarget = 'en',
   lat?: number,
-  lng?: number
+  lng?: number,
+  dispersionKey?: string
 ): ParsedVoiceCommand {
   const normalizedTranscript = normalizeVoiceTranscript(rawTranscript);
   const lower = normalizedTranscript.toLowerCase();
@@ -572,7 +573,7 @@ export function parseWebsiteVoiceCommand(
 
   const bestLane =
     laneMatch.lane ??
-    (pool.length > 0 ? recommendBestLane(pool, vehicleType, area, lat, lng) : null);
+    (pool.length > 0 ? recommendBestLane(pool, vehicleType, area, lat, lng, dispersionKey) : null);
 
   const freeSpots = bestLane ? (vehicleType === '2W' ? bestLane.free2W : bestLane.free4W) : 0;
 

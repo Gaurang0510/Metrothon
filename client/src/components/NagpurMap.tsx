@@ -1,3 +1,5 @@
+import { DemandBadge, DriverLaneStatus } from './ui/DemandBadge';
+import { vehicleDemand } from '../../../shared/occupancy';
 import { calculateBookingCharge } from '../../../shared/bookings';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import L from 'leaflet';
@@ -30,6 +32,7 @@ interface NagpurMapProps {
   onSelectLane?: (laneId: string) => void;
   onCheckIn?: (lane: ComputedLane, vehicleType: VehicleType) => void;
   onReserveLane?: (lane: ComputedLane, vehicleType: VehicleType) => void;
+  onDirections?: (lane: ComputedLane, vehicleType: VehicleType) => void;
   compact?: boolean;
 }
 
@@ -122,11 +125,13 @@ function LanePopupCard({
   vehicleType,
   onCheckIn,
   onReserveLane,
+  onDirections,
 }: {
   lane: ComputedLane;
   vehicleType?: VehicleType;
   onCheckIn?: (lane: ComputedLane, vehicleType: VehicleType) => void;
   onReserveLane?: (lane: ComputedLane, vehicleType: VehicleType) => void;
+  onDirections?: (lane: ComputedLane, vehicleType: VehicleType) => void;
 }) {
   const { t, locale } = useI18n();
   const checkinVehicle: VehicleType = vehicleType ?? (lane.free2W > 0 ? '2W' : '4W');
@@ -151,25 +156,33 @@ function LanePopupCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <LaneStatusPill status={lane.status} compact />
+        {vehicleType
+          ? <DriverLaneStatus lane={lane} vehicle={vehicleType} />
+          : <LaneStatusPill status={lane.status} compact />}
         <FeeBadge feeType={lane.feeType} compact />
         {lane.feeNote?.startsWith('[Sample data]') && <span>{t('impact.sampleBadge')}</span>}
         <span className="sr-only">{lane.name}</span>
       </div>
 
       <div className="border-t border-[var(--pe-border)] pt-2.5 flex flex-col gap-1 text-label-sm">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[var(--pe-ink-muted)]">{t('map.available')}</span>
-          <span className="text-[var(--pe-ink)] tabular-nums font-semibold">{popupFreeText}</span>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[var(--pe-ink-muted)]">{t('map.confidence')}</span>
-          <span className="text-[var(--pe-ink)] tabular-nums">
-            {lane.minutesSinceUpdate <= 60
-              ? `${lane.confidence}% · ${formatReportAge(lane.minutesSinceUpdate, t)}`
-              : t('age.noRecentEstimate')}
-          </span>
-        </div>
+        {vehicleType && vehicleDemand(lane, vehicleType).incoming > 0 ? (
+          <DemandBadge lane={lane} vehicle={vehicleType} />
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--pe-ink-muted)]">{t('map.available')}</span>
+              <span className="text-[var(--pe-ink)] tabular-nums font-semibold">{popupFreeText}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--pe-ink-muted)]">{t('map.confidence')}</span>
+              <span className="text-[var(--pe-ink)] tabular-nums">
+                {lane.minutesSinceUpdate <= 60
+                  ? `${lane.confidence}% · ${formatReportAge(lane.minutesSinceUpdate, t)}`
+                  : t('age.noRecentEstimate')}
+              </span>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="flex flex-col gap-2 pt-0.5">
@@ -186,6 +199,11 @@ function LanePopupCard({
         <div className={lane.feeType === 'free' ? 'grid grid-cols-2 gap-2' : 'flex'}>
           <a
             href={lane.googleMapsUrl}
+            onClick={(event) => {
+              if (!onDirections) return;
+              event.preventDefault();
+              onDirections(lane, checkinVehicle);
+            }}
             target="_blank"
             rel="noopener noreferrer"
             className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] whitespace-nowrap"
@@ -224,6 +242,7 @@ export function NagpurMap({
   onSelectLane,
   onCheckIn,
   onReserveLane,
+  onDirections,
   compact = false,
 }: NagpurMapProps) {
   const { t, locale } = useI18n();
@@ -267,11 +286,11 @@ export function NagpurMap({
 
   return (
     <div
-      className={`relative isolate w-full ${heightClass} rounded-[26px] overflow-hidden border border-[var(--pe-glass-border)] shadow-[var(--pe-glass-shadow)] bg-[var(--pe-canvas)]`}
+      className={`parking-map relative isolate w-full ${heightClass} rounded-[26px] overflow-hidden border border-[var(--pe-glass-border)] shadow-[var(--pe-glass-shadow)] bg-[var(--pe-canvas)]`}
     >
       {/* Frosted glass area quick-jump strip */}
       <div
-        className="absolute z-[400] top-3 left-14 right-3 flex items-start justify-end gap-2 pointer-events-none"
+        className="map-shortcuts absolute z-[400] top-3 left-14 right-3 flex items-start justify-end gap-2 pointer-events-none"
       >
         {areas.length > 1 && <div
           className="pointer-events-auto mr-auto flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 rounded-full glass-strong shadow-[var(--shadow-float)] max-w-[calc(100%-52px)]"
@@ -377,6 +396,7 @@ export function NagpurMap({
                     vehicleType={vehicleType}
                     onCheckIn={onCheckIn}
                     onReserveLane={onReserveLane}
+                    onDirections={onDirections}
                   />
                 </Popup>
               </Polyline>
@@ -398,6 +418,7 @@ export function NagpurMap({
                       vehicleType={vehicleType}
                       onCheckIn={onCheckIn}
                       onReserveLane={onReserveLane}
+                      onDirections={onDirections}
                     />
                   </Popup>
                 </Marker>

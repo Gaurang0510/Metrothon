@@ -269,6 +269,7 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
   }
 
   const currentMeta = BUTTON_META[assignedLane.captainStatus];
+  const incoming = (assignedLane.enRoute2W ?? 0) + (assignedLane.enRoute4W ?? 0);
   const laneDisplayName = getLaneName(assignedLane, locale);
 
   const availabilityOptions: { id: CaptainAvailability; label: string; dot: string }[] = [
@@ -360,8 +361,8 @@ export function CaptainPage({ compact = false }: { compact?: boolean }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-surface-container-high text-on-surface-variant text-label-sm">
-              {t('nav.live')}
+            <span className="glass-pill inline-flex items-center px-3 py-1 rounded-full text-[var(--pe-ink)] text-label-sm font-semibold tabular-nums">
+              {t(incoming === 1 ? 'intent.captainOne' : 'intent.captain', { count: incoming })}
             </span>
             <p
               role="status"

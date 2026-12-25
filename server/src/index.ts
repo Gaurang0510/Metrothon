@@ -12,9 +12,12 @@ import type {
   CaptainProfile,
   CaptainReportStatus,
   CaptainShift,
+  ComputedLane,
+  IntentSource,
   EventCategory,
   FeeType,
   ParityOverride,
+  ParityDay,
   ParkingRule,
   PersistedStore,
   SeedLane,
@@ -34,6 +37,8 @@ import {
   haversineDistanceMeters,
   isRuleLegalOnParity,
   recommendBestLane,
+  nearbyAlternatives,
+  vehicleDemand,
 } from '../../shared/occupancy.ts';
 import {
   calculateBookingCharge,
@@ -48,7 +53,7 @@ import {
   pickBestVoiceTranscript,
   type VoiceLocaleTarget,
 } from '../../shared/voiceCommands.ts';
-import { GullyPassDB } from './db.ts';
+import { GullyPassDB, ParkingConflict } from './db.ts';
 import { adminPasscode, captainOtpMode, demoAdminPasscode, requestDeviceId, requestIp, requiresEnvPasscode } from './auth.ts';
 import { parseMultipartPhoto } from './multipart.ts';
 import { getSupabaseEnv, isSupabaseConfigured } from './supabase.ts';
@@ -245,12 +250,12 @@ function publicClaim({ id, operator, amount, claimedAt }: PersistedStore['claims
 async function buildSnapshot(nowMs: number = Date.now()): Promise<ServerStateSnapshot> {
   const calendarParity = getCalendarParity(new Date(nowMs));
   const effectiveParity = getEffectiveParity(store.parityOverride, new Date(nowMs));
-  const todayBookings = db ? await db.listTodayActiveBookings(nowMs) : [];
+  const [bookings, demand] = await Promise.all([db.listActiveBookings(nowMs), db.laneDemand()]);
 
   const computedLanes = store.lanes.map((lane) => {
-    const laneCheckIns = store.checkIns.filter((c) => c.laneId === lane.id);
-    const laneBookings = todayBookings.filter((b) => b.laneId === lane.id);
-    return computeLaneState(lane, laneCheckIns, effectiveParity, nowMs, laneBookings);
+    const laneCheckIns = store.checkIns.filter((c) => c.laneId === lane.id && c.expiresAt > nowMs);
+    const laneBookings = bookings.filter((b) => b.laneId === lane.id);
+    return computeLaneState(lane, laneCheckIns, effectiveParity, nowMs, laneBookings, demand.get(lane.id));
   });
 
   const kpis = computeDashboardKPIs(computedLanes, store.checkIns);
@@ -295,8 +300,9 @@ const sweepInterval = !isVercel
         try {
           const expiredCheckIns = await expireStaleCheckIns(Date.now());
           const expiredBookings = await db.expireStaleBookings(Date.now());
+          const expiredIntents = await db.expireIntents();
           await db.purgeExpiredRecords(Date.now());
-          if (expiredCheckIns > 0 || expiredBookings > 0) {
+          if (expiredCheckIns > 0 || expiredBookings > 0 || expiredIntents > 0) {
             await broadcastState();
           }
         } catch (err) {
@@ -375,10 +381,10 @@ async function allowAuthAttempt(
 async function allowPublicPost(
   req: Request,
   res: Response,
-  action: 'checkin' | 'bookings' | 'whatsapp'
+  action: 'checkin' | 'bookings' | 'whatsapp' | 'intent'
 ): Promise<boolean> {
-  const ipLimit = { checkin: 20, bookings: 15, whatsapp: 30 }[action];
-  const deviceLimit = { checkin: 15, bookings: 10, whatsapp: 20 }[action];
+  const ipLimit = { checkin: 20, bookings: 15, whatsapp: 30, intent: 120 }[action];
+  const deviceLimit = { checkin: 15, bookings: 10, whatsapp: 20, intent: 30 }[action];
   let wait = await db.consumeAuthAttempt(`pub:${action}:ip:${requestIp(req)}`, ipLimit);
   const deviceId = requestDeviceId(req);
   if (!wait && deviceId) {
@@ -386,6 +392,36 @@ async function allowPublicPost(
   }
   if (wait) tooManyAttempts(res, wait);
   return !wait;
+}
+
+// Older clients without X-Device-Id receive an anonymous session cookie.
+// A shared network address is never a driver identity.
+function intentDevice(req: Request, res: Response): string {
+  let device = requestDeviceId(req);
+  if (!device || device === 'browser-session') {
+    const cookie = req.get('cookie')?.match(/(?:^|;\s*)gp_intent=([a-f0-9]{32})(?:;|$)/)?.[1];
+    device = cookie ?? crypto.randomBytes(16).toString('hex');
+    if (!cookie && req.path !== '/api/checkin') res.cookie('gp_intent', device, { ...checkoutCookieOptions, path: '/api' });
+  }
+  return crypto.createHash('sha256').update('lane-intent:' + device).digest('hex');
+}
+
+function chooseRoute(
+  lanes: ComputedLane[], vehicle: VehicleType, key: string, area: string,
+  lat?: number, lng?: number, paidOnly = false
+) {
+  const eligible = lanes.filter(lane => (area === 'ALL' || lane.area === area)
+    && lane.isLegalToday && lane.status !== 'RED' && !vehicleDemand(lane, vehicle).saturated);
+  const pick = (free: boolean) => recommendBestLane(
+    eligible.filter(lane => (lane.feeType === 'free') === free), vehicle, area, lat, lng, key
+  );
+  return (!paidOnly && pick(true)) || pick(false);
+}
+
+async function capacityConflict(res: Response, lane: SeedLane, vehicle: VehicleType, error: string) {
+  await refreshStoreIfNeeded(true);
+  const { lanes } = await buildSnapshot();
+  res.status(409).json({ error, alternatives: nearbyAlternatives(lanes, lane, vehicle) });
 }
 
 function isWithinBookingWindow(startTimeMs: number, nowMs: number = Date.now()): { ok: boolean; isToday: boolean; error?: string } {
@@ -409,64 +445,26 @@ function isWithinBookingWindow(startTimeMs: number, nowMs: number = Date.now()):
   return { ok: true, isToday: startTimeMs < endOfTodayMs };
 }
 
-async function computeBookingSlotAvailability(
-  laneId: string,
-  vehicleType: VehicleType,
-  startTime: number,
-  endTime: number
-): Promise<{
-  isLegalForDate: boolean;
-  slotParity: 'ODD' | 'EVEN';
-  capacity: number;
-  overlapping: number;
-  freeSlots: number;
-  durationMinutes: number;
-  amountInr: number;
-  windowError?: string;
-}> {
-  const nowMs = Date.now();
-  const windowCheck = isWithinBookingWindow(startTime, nowMs);
-  const durationMinutes = Math.round((endTime - startTime) / 60000);
+// Keep unregistered occupancy in the estimate. SQL counts tracked passes
+// under the lane lock, so don't subtract them a second time here.
+function claimLimit(lane: SeedLane, vehicle: VehicleType, parity: ParityDay) {
+  const estimate = computeLaneState(lane, [], parity);
+  return vehicle === '2W' ? estimate.free2W : estimate.free4W;
+}
+
+function bookingWindow(lane: SeedLane, vehicle: VehicleType, startTime: number, endTime: number) {
+  const windowCheck = isWithinBookingWindow(startTime, Date.now());
   const slotParity = getEffectiveDateParityForSlot(startTime);
-  const snapshot = await buildSnapshot(nowMs);
-  const computedLane = snapshot.lanes.find((l) => l.id === laneId)!;
-  const isLegalForDate = isRuleLegalOnParity(computedLane.rule, slotParity);
-  const capacity = vehicleType === '2W' ? computedLane.capacity2W : computedLane.capacity4W;
-  const overlapping = await db.countOverlappingBookings(laneId, vehicleType, startTime, endTime);
-  const amountInr = calculateBookingCharge(vehicleType, durationMinutes);
-
-  if (!windowCheck.ok || !isLegalForDate) {
-    return {
-      isLegalForDate,
-      slotParity,
-      capacity,
-      overlapping,
-      freeSlots: 0,
-      durationMinutes,
-      amountInr,
-      windowError: windowCheck.error,
-    };
-  }
-
-  let freeSlots = Math.max(0, capacity - overlapping);
-  if (windowCheck.isToday) {
-    // Keep Today's reservation capacity consistent with live map occupancy
-    const liveFree = vehicleType === '2W' ? computedLane.free2W : computedLane.free4W;
-    const todayBookings = (await db.listTodayActiveBookings(nowMs)).filter(
-      (b) => b.laneId === laneId && b.vehicleType === vehicleType
-    ).length;
-    const nonBookingOccupied = Math.max(0, capacity - liveFree - todayBookings);
-    freeSlots = Math.max(0, capacity - nonBookingOccupied - overlapping);
-  }
-
+  const durationMinutes = Math.round((endTime - startTime) / 60000);
+  const capacity = vehicle === '2W' ? lane.capacity2W : lane.capacity4W;
   return {
-    isLegalForDate,
-    slotParity,
     capacity,
-    overlapping,
-    freeSlots,
+    slotParity,
     durationMinutes,
-    amountInr,
+    amountInr: calculateBookingCharge(vehicle, durationMinutes),
+    isLegalForDate: isRuleLegalOnParity(lane.rule, slotParity),
+    windowError: windowCheck.error,
+    limit: windowCheck.isToday ? claimLimit(lane, vehicle, slotParity) : capacity,
   };
 }
 
@@ -546,7 +544,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
     if (origin && ALLOWED_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Device-Id');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
     }
     if (req.method === 'OPTIONS') {
@@ -589,6 +587,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
   app.get(
     '/api/state',
     asyncRoute(async (req: Request, res: Response) => {
+      if (isVercel) await db.expireIntents();
       await refreshStoreIfNeeded(isVercel);
       await expireStaleCheckIns();
       await db.expireStaleBookings();
@@ -604,6 +603,36 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       res.json(snapshot);
     })
   );
+
+  app.post('/api/lanes/:id/intent', asyncRoute(async (req, res) => {
+    if (!(await allowPublicPost(req, res, 'intent'))) return;
+    const vehicle = req.body?.vehicleType as VehicleType;
+    const source = (req.body?.source ?? 'WEB') as IntentSource;
+    if (!VALID_VEHICLES.has(vehicle) || !['WEB', 'VOICE', 'WHATSAPP'].includes(source)) {
+      res.status(400).json({ error: 'Valid vehicle type and intent source required.' });
+      return;
+    }
+    await refreshStoreIfNeeded(true);
+    const target = store.lanes.find(lane => lane.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Lane not found.' });
+      return;
+    }
+    const expiresAt = await db.registerIntent(target.id, vehicle, intentDevice(req, res), source);
+    const { lanes } = await buildSnapshot();
+    const lane = lanes.find(item => item.id === target.id)!;
+    const { incoming, physical } = vehicleDemand(lane, vehicle);
+    const alternatives = incoming > physical ? nearbyAlternatives(lanes, lane, vehicle) : [];
+    res.json({ ok: true, expiresAt, lane, alternatives });
+    await broadcastState();
+  }));
+
+  app.delete('/api/lanes/:id/intent', asyncRoute(async (req, res) => {
+    if (!(await allowPublicPost(req, res, 'intent'))) return;
+    await db.cancelIntent(String(req.params.id), intentDevice(req, res));
+    res.json({ ok: true });
+    await broadcastState();
+  }));
 
   app.get(
     '/api/lanes',
@@ -785,6 +814,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
   app.get(
     '/api/bookings/availability',
     asyncRoute(async (req: Request, res: Response) => {
+      await refreshStoreIfNeeded(true);
       const laneId = sanitizeText(req.query.laneId, 80);
       const vehicleType = req.query.vehicleType as VehicleType;
       const startTime = Number(req.query.startTime);
@@ -807,20 +837,25 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         return;
       }
 
-      const avail = await computeBookingSlotAvailability(lane.id, vehicleType, startTime, endTime);
+      const avail = bookingWindow(lane, vehicleType, startTime, endTime);
       if (avail.windowError) {
         res.status(400).json({ error: avail.windowError });
         return;
       }
 
+      const [overlapping, peak] = await Promise.all([
+        db.countOverlappingBookings(lane.id, vehicleType, startTime, endTime),
+        db.peakClaims(lane.id, vehicleType, startTime, endTime),
+      ]);
+      const freeSlots = avail.isLegalForDate ? Math.max(0, avail.limit - peak) : 0;
       res.json({
         ok: true,
-        available: avail.isLegalForDate && avail.freeSlots > 0,
+        available: freeSlots > 0,
         isLegalForDate: avail.isLegalForDate,
         slotParity: avail.slotParity,
         capacity: avail.capacity,
-        overlapping: avail.overlapping,
-        freeSlots: avail.freeSlots,
+        overlapping,
+        freeSlots,
         durationMinutes: avail.durationMinutes,
         amountInr: avail.amountInr,
       });
@@ -831,6 +866,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
     '/api/bookings',
     asyncRoute(async (req: Request, res: Response) => {
       if (!(await allowPublicPost(req, res, 'bookings'))) return;
+      await refreshStoreIfNeeded(true);
       const laneId = sanitizeText(req.body?.laneId, 80);
       const vehicleType = req.body?.vehicleType as VehicleType;
       const vehicleReg = normalizeVehicleReg(String(req.body?.vehicleReg ?? ''));
@@ -880,7 +916,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         return;
       }
 
-      const avail = await computeBookingSlotAvailability(lane.id, vehicleType, startTime, endTime);
+      const avail = bookingWindow(lane, vehicleType, startTime, endTime);
       if (avail.windowError) {
         res.status(400).json({ error: avail.windowError });
         return;
@@ -901,39 +937,35 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         return;
       }
 
-      if (await db.hasOverlappingVehicleBooking(lane.id, vehicleReg, startTime, endTime)) {
-        res.status(409).json({
-          error: `Vehicle ${vehicleReg} already has an overlapping reservation at ${lane.name}.`,
-        });
-        return;
+      let result;
+      try {
+        result = await db.createBooking({
+          laneId: lane.id,
+          laneName: lane.name,
+          area: lane.area,
+          vehicleType,
+          vehicleReg,
+          driverName,
+          driverMobile,
+          startTime,
+          endTime,
+          durationMinutes,
+          amountInr: avail.amountInr,
+        }, avail.limit);
+      } catch (error) {
+        if (!(error instanceof ParkingConflict)) throw error;
+        if (error.message === 'VEHICLE_OVERLAP') {
+          res.status(409).json({ error: `Vehicle ${vehicleReg} already has an overlapping reservation at ${lane.name}.` });
+          return;
+        }
+        return capacityConflict(res, lane, vehicleType, `No ${vehicleType} spots remain available during this time window.`);
       }
-
-      if (avail.freeSlots <= 0) {
-        res.status(409).json({
-          error: `No ${vehicleType} spots remain available during this time window.`,
-        });
-        return;
-      }
-
-      const amountInr = avail.amountInr;
-      const { booking, qrToken } = await db.createBooking({
-        laneId: lane.id,
-        laneName: lane.name,
-        area: lane.area,
-        vehicleType,
-        vehicleReg,
-        driverName,
-        driverMobile,
-        startTime,
-        endTime,
-        durationMinutes,
-        amountInr,
-      });
+      const { booking, qrToken } = result;
 
       await appendEvent(
         'CHECKIN',
         `Reservation confirmed at ${lane.name}`,
-        `${vehicleType} · ${durationMinutes}m · ₹${amountInr}`,
+        `${vehicleType} · ${durationMinutes}m · ₹${avail.amountInr}`,
         lane.id
       );
       const snapshot = await buildSnapshot();
@@ -1917,6 +1949,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
     '/api/checkin',
     asyncRoute(async (req: Request, res: Response) => {
       if (!(await allowPublicPost(req, res, 'checkin'))) return;
+      await refreshStoreIfNeeded(true);
       await expireStaleCheckIns();
       const laneId = sanitizeText(req.body?.laneId, 80);
       const vehicleType = req.body?.vehicleType as VehicleType;
@@ -1926,56 +1959,56 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         res.status(400).json({ error: 'Valid laneId and vehicleType (2W or 4W) are required.' });
         return;
       }
-      const snapshotBefore = await buildSnapshot();
-      const computedLane = snapshotBefore.lanes.find((l) => l.id === laneId);
-      if (!computedLane) {
+      const parity = getEffectiveParity(store.parityOverride);
+      const lane = store.lanes.find((l) => l.id === laneId);
+      if (!lane) {
         res.status(404).json({ error: 'Lane not found.' });
         return;
       }
-      if (computedLane.feeType !== 'free') {
+      if (lane.feeType !== 'free') {
         res.status(403).json({
           error: 'This is a paid parking lane. Please use Reserve Slot instead of free check-in.',
         });
         return;
       }
-      if (!computedLane.isLegalToday) {
+      if (!isRuleLegalOnParity(lane.rule, parity)) {
         res.status(409).json({
-          error: `${computedLane.name} is closed today due to the ${snapshotBefore.effectiveParity} Day rule.`,
+          error: `${lane.name} is closed today due to the ${parity} Day rule.`,
         });
         return;
       }
-      const availableSpots = vehicleType === '2W' ? computedLane.free2W : computedLane.free4W;
-      if (availableSpots <= 0) {
-        res.status(409).json({ error: `No free ${vehicleType} spots remaining at ${computedLane.name}.` });
-        return;
-      }
-
       const nowMs = Date.now();
       const checkIn: ActiveCheckIn = {
         id: `chk-${nowMs}-${Math.random().toString(36).slice(2, 7)}`,
-        laneId: computedLane.id,
-        laneName: computedLane.name,
+        laneId: lane.id,
+        laneName: lane.name,
         vehicleType,
         driverLabel,
         createdAt: nowMs,
         expiresAt: nowMs + CHECKIN_DURATION_MS,
       };
-      const checkoutToken = await db.insertCheckIn(checkIn);
-      store.checkIns = [checkIn, ...store.checkIns];
+      let checkoutToken;
+      try {
+        checkoutToken = await db.insertCheckIn(checkIn, intentDevice(req, res), claimLimit(lane, vehicleType, parity));
+      } catch (error) {
+        if (!(error instanceof ParkingConflict)) throw error;
+        return capacityConflict(res, lane, vehicleType, `No free ${vehicleType} spots remaining at ${lane.name}.`);
+      }
+      await refreshStoreIfNeeded(true);
       await db.insertParkingRecord({
         recordType: 'CHECKIN',
-        laneId: computedLane.id,
-        laneName: computedLane.name,
-        area: computedLane.area,
+        laneId: lane.id,
+        laneName: lane.name,
+        area: lane.area,
         vehicleType,
         note: `${driverLabel} · 60m pass`,
         createdAt: nowMs,
       });
       await appendEvent(
         'CHECKIN',
-        `Driver checked in at ${computedLane.name}`,
-        `${vehicleType} · ${computedLane.area} · Auto-expires in 60m`,
-        computedLane.id
+        `Driver checked in at ${lane.name}`,
+        `${vehicleType} · ${lane.area} · Auto-expires in 60m`,
+        lane.id
       );
       const snapshot = await buildSnapshot();
       await broadcastState();
@@ -2444,6 +2477,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
     '/api/ai/assist',
     asyncRoute(async (req: Request, res: Response) => {
       if (!(await allowPublicPost(req, res, 'whatsapp'))) return;
+      await refreshStoreIfNeeded(true);
       const rawTranscript = sanitizeText(req.body?.transcript, 300);
       const rawAlts = Array.isArray(req.body?.alternatives)
         ? req.body.alternatives
@@ -2464,6 +2498,49 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       const snapshot = await buildSnapshot();
       const candidateList = [rawTranscript, ...rawAlts].filter(Boolean);
       const bestTranscript = pickBestVoiceTranscript(candidateList, snapshot.lanes);
+      const device = intentDevice(req, res);
+      const replyWithRoute = async (command: {
+        action: string; area: string; vehicleType: VehicleType; fee: string | null;
+        laneId: string | null; searchQuery: string | null; spokenReply?: string;
+        [key: string]: unknown;
+      }) => {
+        if (!['SEARCH', 'FIND_NEAREST', 'DIRECTIONS', 'RESERVE'].includes(command.action)) {
+          res.json(command);
+          return;
+        }
+        const vehicle = command.vehicleType;
+        const paidOnly = command.fee === 'paid' || command.action === 'RESERVE';
+        const named = command.searchQuery && snapshot.lanes.find(lane => lane.id === command.laneId);
+        const chosen = named && named.isLegalToday && named.status !== 'RED'
+          && !vehicleDemand(named, vehicle).saturated && (!paidOnly || named.feeType !== 'free')
+          ? named : chooseRoute(snapshot.lanes, vehicle, device, command.area, lat, lng, paidOnly);
+        if (!chosen) {
+          const unavailable = {
+            en: 'No nearby parking is available right now.',
+            hi: 'अभी आस-पास पार्किंग उपलब्ध नहीं है।',
+            mr: 'सध्या जवळपास पार्किंग उपलब्ध नाही.',
+          };
+          res.json({ ...command, action: 'ANSWER', laneId: null, spokenReply: unavailable[locale] });
+          return;
+        }
+        const fee = chosen.feeType === 'free' ? 'free' : 'paid';
+        const isAlternative = !paidOnly && fee === 'paid';
+        const name = locale === 'en' ? chosen.name : chosen.localName || chosen.name;
+        const suggestion = {
+          en: isAlternative ? `Free lanes are busy. Paid option: ${name}.` : `Try ${name} for ${vehicle} parking.`,
+          hi: isAlternative ? `मुफ़्त लेन व्यस्त हैं। सशुल्क विकल्प: ${name}।` : `${vehicle} के लिए ${name} देखें।`,
+          mr: isAlternative ? `मोफत लेन व्यस्त आहेत. सशुल्क पर्याय: ${name}.` : `${vehicle} साठी ${name} पहा.`,
+        };
+        const expiresAt = await db.registerIntent(chosen.id, vehicle, device, 'VOICE');
+        res.json({
+          ...command, laneId: chosen.id, fee,
+          intent: { laneId: chosen.id, vehicleType: vehicle, expiresAt },
+          searchQuery: chosen.id === command.laneId ? command.searchQuery : null,
+          spokenReply: !isAlternative && chosen.id === command.laneId && command.spokenReply
+            ? command.spokenReply : suggestion[locale],
+        });
+        await broadcastState();
+      };
       const apiKey = process.env.GEMINI_API_KEY?.trim();
 
       const extractModelText = (payload: Record<string, unknown>): string => {
@@ -2580,7 +2657,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
             const helpTour = validHelp.has(String(parsed.helpTour)) ? String(parsed.helpTour) : null;
             const spokenReply = sanitizeText(parsed.spokenReply, 280);
 
-            res.json({
+            return replyWithRoute({
               ok: true,
               mode: 'gemini',
               model,
@@ -2601,7 +2678,6 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
               helpTour,
               spokenReply: spokenReply || undefined,
             });
-            return;
           } catch {
             // Try fallback model
           }
@@ -2609,9 +2685,9 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
       }
 
       // Deterministic website-trained fallback if GEMINI_API_KEY is unset or models are unavailable
-      const parsedFallback = parseWebsiteVoiceCommand(bestTranscript, snapshot.lanes, locale, lat, lng);
+      const parsedFallback = parseWebsiteVoiceCommand(bestTranscript, snapshot.lanes, locale, lat, lng, device);
 
-      res.json({
+      return replyWithRoute({
         ok: true,
         mode: 'fallback',
         normalizedTranscript: parsedFallback.normalizedTranscript,
@@ -2638,6 +2714,7 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
     '/api/whatsapp',
     asyncRoute(async (req: Request, res: Response) => {
       if (!(await allowPublicPost(req, res, 'whatsapp'))) return;
+      await refreshStoreIfNeeded(true);
       await expireStaleCheckIns();
       const body = (req.body ?? {}) as Partial<WhatsAppRequest>;
       const message = sanitizeText(body.message, 200).toUpperCase();
@@ -2663,10 +2740,8 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         return;
       }
 
-      const freeCandidates = snapshot.lanes.filter((l) => l.feeType === 'free');
-      const best =
-        recommendBestLane(freeCandidates, vehicleType, 'ALL', lat, lng) ??
-        recommendBestLane(snapshot.lanes, vehicleType, 'ALL', lat, lng);
+      const device = intentDevice(req, res);
+      const best = chooseRoute(snapshot.lanes, vehicleType, device, 'ALL', lat, lng);
       if (!best) {
         res.json({
           ok: true,
@@ -2677,23 +2752,26 @@ export async function createApp(database: GullyPassDB): Promise<express.Express>
         });
         return;
       }
-      const freeSpots = vehicleType === '2W' ? best.free2W : best.free4W;
+      const expiresAt = await db.registerIntent(best.id, vehicleType, device, 'WHATSAPP');
+      const freeSpots = vehicleDemand(best, vehicleType).effective;
       const distanceMeters = haversineDistanceMeters(lat, lng, best.center[0], best.center[1]);
       const feeLabel = best.feeType === 'free' ? 'Free public parking' : best.feeType === 'paid' ? 'Paid' : 'Reservable';
       const reply = [
         `GullyPass · ${snapshot.effectiveParity} Day Legal`,
-        `Nearest ${vehicleType} lane: ${best.name} (${best.area}) · ${feeLabel}`,
-        `Open spots: ${freeSpots} FREE · Walk: ${best.walkMinutes} min (${distanceMeters}m)`,
+        ...(best.feeType === 'free' ? [] : ['Free lanes are busy. Paid alternative available.']),
+        `Suggested ${vehicleType} lane: ${best.name} (${best.area}) · ${feeLabel}`,
+        `Estimated spots: ${freeSpots} · Walk: ${best.walkMinutes} min (${distanceMeters}m)`,
         `Status: ${best.status} · Confidence: ${best.confidence}%`,
         `Directions: ${best.googleMapsUrl}`,
       ].join('\n');
 
       await appendEvent('WHATSAPP', `WhatsApp lookup matched ${best.name}`, `${vehicleType} · ${distanceMeters}m away · ${freeSpots} free`, best.id);
-      broadcastState();
+      await broadcastState();
 
       res.json({
         ok: true,
         reply,
+        intent: { laneId: best.id, vehicleType, expiresAt },
         effectiveParity: snapshot.effectiveParity,
         vehicleType,
         lane: {

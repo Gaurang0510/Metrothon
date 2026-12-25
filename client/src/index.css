@@ -666,6 +666,13 @@
   filter: invert(96%) hue-rotate(180deg) brightness(0.88) contrast(0.92) saturate(0.75);
 }
 
+/* The map controls overlap the lane name on narrow screens. */
+@media (max-width: 640px) {
+  .parking-map:has(.leaflet-popup) :is(.map-shortcuts, .leaflet-control-zoom) {
+    visibility: hidden;
+  }
+}
+
 .leaflet-popup-content-wrapper {
   border-radius: 20px !important;
   background: var(--pe-glass-strong) !important;

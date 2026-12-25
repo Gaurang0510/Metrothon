@@ -4,6 +4,7 @@ import type {
   ComputedLane,
   ComputedLaneStatus,
   DashboardKPIs,
+  LaneDemand,
   ParityDay,
   ParityOverride,
   ParkingRule,
@@ -82,7 +83,8 @@ export function computeLaneState(
   activeCheckInsForLane: ActiveCheckIn[],
   effectiveParity: ParityDay,
   nowMs: number = Date.now(),
-  activeBookingsForLane: { vehicleType: VehicleType }[] = []
+  activeBookingsForLane: { vehicleType: VehicleType }[] = [],
+  { enRoute2W, enRoute4W }: LaneDemand = { enRoute2W: 0, enRoute4W: 0 }
 ): ComputedLane {
   const isLegalToday = isRuleLegalOnParity(lane.rule, effectiveParity);
   const minutesSinceUpdate = Math.max(0, Math.round((nowMs - lane.lastReportedAt) / 60000));
@@ -151,6 +153,12 @@ export function computeLaneState(
     active4W,
     free2W,
     free4W,
+    enRoute2W,
+    enRoute4W,
+    effectiveFree2W: Math.max(0, free2W - Math.round(enRoute2W * 0.65)),
+    effectiveFree4W: Math.max(0, free4W - Math.round(enRoute4W * 0.65)),
+    demandLevel: (enRoute2W > 0 && enRoute2W >= free2W) || (enRoute4W > 0 && enRoute4W >= free4W)
+      ? 'HIGH_CONTENTION' : enRoute2W + enRoute4W > 0 ? 'MODERATE' : 'LOW',
     totalCapacity,
     totalActive,
     totalFree,
@@ -183,36 +191,63 @@ export function computeDashboardKPIs(lanes: ComputedLane[], activeCheckIns: Acti
   };
 }
 
+export function vehicleDemand(lane: ComputedLane, vehicle: VehicleType) {
+  const physical = vehicle === '2W' ? lane.free2W : lane.free4W;
+  // Cached snapshots from older app versions only include physical counts.
+  const effective = (vehicle === '2W' ? lane.effectiveFree2W : lane.effectiveFree4W) ?? physical;
+  const incoming = (vehicle === '2W' ? lane.enRoute2W : lane.enRoute4W) ?? 0;
+  return { physical, effective, incoming, saturated: incoming >= physical };
+}
+
+// Stable non-cryptographic draw for a device, so polling doesn't shuffle its route.
+function routeDraw(key: string): number {
+  let hash = 2166136261;
+  for (const char of key) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  return ((hash ^ (hash >>> 13)) >>> 0) / 4294967296;
+}
+
 export function recommendBestLane(
   lanes: ComputedLane[],
   vehicleType: VehicleType,
   area?: string,
   originLat?: number,
-  originLng?: number
+  originLng?: number,
+  dispersionKey?: string
 ): ComputedLane | null {
-  const candidates = lanes.filter((lane) => {
-    if (!lane.isLegalToday) return false;
-    if (area && area !== 'ALL' && lane.area !== area) return false;
-    const spots = vehicleType === '2W' ? lane.free2W : lane.free4W;
-    return spots > 0 && lane.status !== 'RED';
+  const ranked = lanes.flatMap(lane => {
+    if (!lane.isLegalToday || lane.status === 'RED' || (area && area !== 'ALL' && lane.area !== area)) return [];
+    const { effective, saturated } = vehicleDemand(lane, vehicleType);
+    if (effective <= 0) return [];
+    const distance = originLat !== undefined && originLng !== undefined
+      ? haversineDistanceMeters(originLat, originLng, ...lane.center)
+      : lane.walkMinutes * 150;
+    const score = effective * 0.9 + lane.confidence * 0.08 + (lane.status === 'GREEN' ? 3 : 0)
+      - distance / 250 - (saturated ? 100 : 0);
+    return [{ lane, score, distance, saturated }];
   });
+  if (!ranked.length) return null;
+  // Only use contested lanes as a last resort. Keep the shortlist within
+  // 1 km of the nearest viable choice, even if a distant lane is large.
+  const open = ranked.filter(item => !item.saturated);
+  const pool = open.length ? open : ranked;
+  const nearest = Math.min(...pool.map(item => item.distance));
+  const choices = pool.filter(item => item.distance <= nearest + 1000)
+    .sort((a, b) => b.score - a.score || a.lane.id.localeCompare(b.lane.id)).slice(0, 3);
+  if (choices.length === 1) return choices[0].lane;
+  const weights = choices.map(item => 1 / (1 + (choices[0].score - item.score) / 4));
+  const draw = dispersionKey ? routeDraw(dispersionKey) : Math.random();
+  let cursor = draw * weights.reduce((sum, weight) => sum + weight, 0);
+  for (const [index, weight] of weights.entries()) {
+    cursor -= weight;
+    if (cursor < 0) return choices[index].lane;
+  }
+  return choices[0].lane;
+}
 
-  if (candidates.length === 0) return null;
-
-  return [...candidates].sort((a, b) => {
-    const spotsA = vehicleType === '2W' ? a.free2W : a.free4W;
-    const spotsB = vehicleType === '2W' ? b.free2W : b.free4W;
-    const distPenaltyA =
-      originLat !== undefined && originLng !== undefined
-        ? haversineDistanceMeters(originLat, originLng, a.center[0], a.center[1]) / 250
-        : a.walkMinutes * 0.6;
-    const distPenaltyB =
-      originLat !== undefined && originLng !== undefined
-        ? haversineDistanceMeters(originLat, originLng, b.center[0], b.center[1]) / 250
-        : b.walkMinutes * 0.6;
-
-    const scoreA = spotsA * 0.9 + a.confidence * 0.08 + (a.status === 'GREEN' ? 3 : 0) - distPenaltyA;
-    const scoreB = spotsB * 0.9 + b.confidence * 0.08 + (b.status === 'GREEN' ? 3 : 0) - distPenaltyB;
-    return scoreB - scoreA;
-  })[0];
+export function nearbyAlternatives(lanes: ComputedLane[], target: SeedLane, vehicle: VehicleType) {
+  const distance = (lane: ComputedLane) => haversineDistanceMeters(...target.center, ...lane.center);
+  return lanes.filter(lane => lane.id !== target.id && lane.isLegalToday && lane.status !== 'RED'
+    && !vehicleDemand(lane, vehicle).saturated)
+    .sort((a, b) => distance(a) - distance(b)).slice(0, 2);
 }

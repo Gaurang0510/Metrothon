@@ -1,3 +1,5 @@
+import { useGullyPass } from '../context/GullyPassContext';
+import { getDeviceId } from '../lib/deviceId';
 import { createPortal } from 'react-dom';
 import { Drawer } from './ui/Drawer';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -115,6 +117,7 @@ export function VoiceAssistantBar({
   lanes?: ComputedLane[];
 }) {
   const { t, locale, setLocale } = useI18n();
+  const { rememberIntent } = useGullyPass();
   const navigate = useNavigate();
   const { setTheme } = useTheme();
   const { openHelp, openTour } = useOnboarding();
@@ -247,7 +250,7 @@ export function VoiceAssistantBar({
       try {
         const res = await fetch('/api/ai/assist', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-device-id': getDeviceId() },
           body: JSON.stringify({
             transcript,
             alternatives,
@@ -259,6 +262,7 @@ export function VoiceAssistantBar({
         const data = await res.json();
         setAiThinking(false);
         if (res.ok && data?.ok) {
+          if (data.intent) rememberIntent(data.intent);
           executeStructuredCommand(data);
           setHeardText(null);
           setLiveTranscript(null);
@@ -294,7 +298,7 @@ export function VoiceAssistantBar({
 
       setPendingIntent(parseVoiceIntent(localCmd.normalizedTranscript));
     },
-    [executeStructuredCommand, lanes, locale, userCoords]
+    [executeStructuredCommand, lanes, locale, userCoords, rememberIntent]
   );
 
   const startListening = () => {

@@ -1,6 +1,24 @@
 import type { TranslationKey } from './en';
 
 export const mr: Record<TranslationKey, string> = {
+  'intent.free': '{free} मोकळ्या',
+  'intent.heading': '{count} वाटेत',
+  'intent.crowded': 'गर्दी आहे',
+  'intent.question': '{free} जागांसाठी {count} चालक येत आहेत.',
+  'intent.quicker': 'जवळच लवकर जागा हवी आहे का?',
+  'intent.noBackup': 'सध्या जवळ दुसरी जागा नाही.',
+  'intent.go': '{lane} येथे जा ({free} मोकळ्या)',
+  'intent.anyway': 'तरीही इथेच जा',
+  'intent.switch': '{lane} निवडा',
+  'intent.full': '{lane} आता भरली आहे.',
+  'intent.lastSpot': 'शेवटची जागा नुकतीच बुक झाली.',
+  'intent.paidNearby': 'जवळच सशुल्क पार्किंग उपलब्ध आहे',
+  'intent.showPaid': 'सशुल्क पार्किंग दाखवा',
+  'intent.captain': '{count} चालक वाटेत आहेत',
+  'intent.captainOne': '1 चालक वाटेत आहे',
+  'intent.unavailable': 'सध्या वाहतुकीची ताजी माहिती मिळत नाही.',
+  'intent.cancelError': 'प्रवास रद्द झाला नाही. पुन्हा प्रयत्न करा.',
+
   'nav.driver': 'ड्रायव्हर',
   'nav.captain': 'कॅप्टन',
   'nav.admin': 'अ‍ॅडमिन',

@@ -1,3 +1,4 @@
+import { getDeviceId } from '../lib/deviceId';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike,
@@ -20,10 +21,12 @@ import {
 } from 'lucide-react';
 import type { AreaId, ComputedLane, VehicleType } from '../../../shared/types';
 import { AREA_CENTERS } from '../../../shared/types';
-import { haversineDistanceMeters, recommendBestLane } from '../../../shared/occupancy';
+import { haversineDistanceMeters, recommendBestLane, vehicleDemand } from '../../../shared/occupancy';
 import { useGullyPass } from '../context/GullyPassContext';
 import { calculateBookingCharge } from '../../../shared/bookings';
 import { ParkingFinder } from '../components/ParkingFinder';
+import { useDriverDirections } from '../components/DriverDirections';
+import { DemandBadge, DriverLaneStatus } from '../components/ui/DemandBadge';
 import { parkingTypeFor, type ParkingType } from '../lib/parkingType';
 import { usePermissions } from '../context/PermissionsContext';
 import { useI18n } from '../i18n';
@@ -71,8 +74,8 @@ function findNearestFreeLane(
   let best: { lane: ComputedLane; distanceMeters: number; freeSpots: number } | null = null;
   for (const lane of lanes) {
     if (!lane.isLegalToday || lane.status === 'RED') continue;
-    const freeSpots = vehicleType === '2W' ? lane.free2W : lane.free4W;
-    if (freeSpots <= 0) continue;
+    const { effective: freeSpots, saturated } = vehicleDemand(lane, vehicleType);
+    if (saturated || freeSpots <= 0) continue;
     const distanceMeters = haversineDistanceMeters(lat, lng, lane.center[0], lane.center[1]);
     if (!best || distanceMeters < best.distanceMeters) {
       best = { lane, distanceMeters, freeSpots };
@@ -95,6 +98,7 @@ function readInitialVehicle(): VehicleType {
 
 export function DriverPage({ compact = false }: { compact?: boolean }) {
   const { state, error, myCheckIn, checkIn, checkOut } = useGullyPass();
+  const { directions, feedback } = useDriverDirections();
   const { userCoords, locating, requestLocation } = usePermissions();
   const { t, locale } = useI18n();
 
@@ -146,7 +150,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
   const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null);
   const [focusLaneId, setFocusLaneId] = useState<string | null>(null);
-  const [detailLane, setDetailLane] = useState<ComputedLane | null>(null);
+  const [detailTarget, setDetailLane] = useState<ComputedLane | null>(null);
+  const detailLane = state?.lanes.find(lane => lane.id === detailTarget?.id) ?? detailTarget;
   const [reserveTarget, setReserveTarget] = useState<{
     lane: ComputedLane;
     vehicleType: VehicleType;
@@ -178,32 +183,30 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     return map;
   }, [state, userLocation]);
 
-  const { filteredLanes, recommended, matchingPaidLanes } = useMemo(() => {
-    if (!state) return { filteredLanes: [], recommended: null, matchingPaidLanes: [] as ComputedLane[] };
+  const { filteredLanes, recommended, offerPaid, keepPaidQuery } = useMemo(() => {
+    if (!state) return { filteredLanes: [], recommended: null, offerPaid: false, keepPaidQuery: false };
     const q = searchQuery.trim().toLowerCase();
-    const list = state.lanes.filter((lane) => {
-      if (selectedArea !== 'ALL' && lane.area !== selectedArea) return false;
+    const inArea = state.lanes.filter(lane => selectedArea === 'ALL' || lane.area === selectedArea);
+    const matchesQuery = (lane: ComputedLane) => !q ||
+      getLaneName(lane, locale).toLowerCase().includes(q) ||
+      getLaneLandmark(lane, locale).toLowerCase().includes(q) ||
+      getAreaLabel(lane.area, locale).toLowerCase().includes(q) ||
+      lane.name.toLowerCase().includes(q) ||
+      lane.localName.toLowerCase().includes(q) ||
+      lane.area.toLowerCase().includes(q) ||
+      lane.landmark.toLowerCase().includes(q);
+    const list = inArea.filter(lane => {
       if (!compact && parkingTypeFor(lane.feeType) !== parkingType) return false;
-      const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
-      // Show only available lanes in the selected location unless the user explicitly searches by name
-      if (!q && (!lane.isLegalToday || lane.status === 'RED' || freeCount <= 0)) return false;
-      if (openOnly && (!lane.isLegalToday || lane.status === 'RED' || freeCount <= 0)) return false;
-      if (!q) return true;
-      return (
-        getLaneName(lane, locale).toLowerCase().includes(q) ||
-        getLaneLandmark(lane, locale).toLowerCase().includes(q) ||
-        getAreaLabel(lane.area, locale).toLowerCase().includes(q) ||
-        lane.name.toLowerCase().includes(q) ||
-        lane.localName.toLowerCase().includes(q) ||
-        lane.area.toLowerCase().includes(q) ||
-        lane.landmark.toLowerCase().includes(q)
-      );
+      const { physical } = vehicleDemand(lane, vehicleType);
+      // A named search can still show a closed lane unless "open only" is enabled.
+      if ((!q || openOnly) && (!lane.isLegalToday || lane.status === 'RED' || physical <= 0)) return false;
+      return matchesQuery(lane);
     });
 
-    const recommended = recommendBestLane(list, vehicleType, selectedArea, ...originPoint);
+    const recommended = recommendBestLane(list, vehicleType, selectedArea, ...originPoint, getDeviceId());
     list.sort((a, b) => {
-      const aFree = vehicleType === '2W' ? a.free2W : a.free4W;
-      const bFree = vehicleType === '2W' ? b.free2W : b.free4W;
+      const aFree = vehicleDemand(a, vehicleType).effective;
+      const bFree = vehicleDemand(b, vehicleType).effective;
       const aOpen = a.isLegalToday && a.status !== 'RED' && aFree > 0;
       const bOpen = b.isLegalToday && b.status !== 'RED' && bFree > 0;
       if (aOpen !== bOpen) return Number(bOpen) - Number(aOpen);
@@ -229,26 +232,14 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
       }
       return Number(b.isLegalToday) - Number(a.isLegalToday) || bFree - aFree;
     });
-    const matchingPaidLanes =
-      parkingType === 'free'
-        ? state.lanes.filter((lane) => {
-            if (selectedArea !== 'ALL' && lane.area !== selectedArea) return false;
-            if (parkingTypeFor(lane.feeType) !== 'paid') return false;
-            const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
-            if (!lane.isLegalToday || lane.status === 'RED' || freeCount <= 0) return false;
-            if (!q) return true;
-            return (
-              getLaneName(lane, locale).toLowerCase().includes(q) ||
-              getLaneLandmark(lane, locale).toLowerCase().includes(q) ||
-              getAreaLabel(lane.area, locale).toLowerCase().includes(q) ||
-              lane.name.toLowerCase().includes(q) ||
-              lane.localName.toLowerCase().includes(q) ||
-              lane.area.toLowerCase().includes(q) ||
-              lane.landmark.toLowerCase().includes(q)
-            );
-          })
-        : [];
-    return { filteredLanes: list, recommended, matchingPaidLanes };
+    const hasSpace = (lane: ComputedLane) =>
+      lane.isLegalToday && lane.status !== 'RED' && vehicleDemand(lane, vehicleType).effective > 0;
+    const paid = !compact && parkingType === 'free' && !list.some(hasSpace)
+      ? inArea.filter(lane => lane.feeType !== 'free' && hasSpace(lane))
+      : [];
+    const keepPaidQuery = paid.some(matchesQuery);
+    const offerPaid = keepPaidQuery || (paid.length > 0 && !inArea.some(lane => lane.feeType === 'free' && hasSpace(lane)));
+    return { filteredLanes: list, recommended, offerPaid, keepPaidQuery };
   }, [state, compact, locale, selectedArea, searchQuery, openOnly, parkingType, sortBy, vehicleType, laneDistances, originPoint]);
 
   const resetFilters = () => {
@@ -430,7 +421,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             match =
               nearMe && coords
                 ? findNearestFreeLane(pool, nextVehicle, coords.lat, coords.lng)?.lane
-                : recommendBestLane(pool, nextVehicle, area, coords?.lat, coords?.lng);
+                : recommendBestLane(pool, nextVehicle, area, coords?.lat, coords?.lng, getDeviceId());
           }
 
           if (nearMe && coords) {
@@ -532,10 +523,24 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
     .filter((l) => l.isLegalToday)
     .reduce((sum, l) => sum + (vehicleType === '2W' ? l.free2W : l.free4W), 0);
   const isFreeContext = parkingType === 'free';
+  const paidCard = offerPaid && (
+    <div className="glass-card rounded-3xl flex flex-wrap items-center justify-between gap-3 p-4">
+      <span className="text-label-md font-semibold">{t('intent.paidNearby')}</span>
+      <button type="button" className="glass-cta min-h-11 px-5 text-label-md" onClick={() => {
+        setParkingType('paid');
+        if (!keepPaidQuery) setSearchQuery('');
+        setFocusLaneId(null);
+        setSelectedLaneId(null);
+      }}>
+        {t('intent.showPaid')}
+      </button>
+    </div>
+  );
 
   return (
     <div className={pageClass}>
       {finder}
+      {feedback}
       {/* Offline / Stale Data Banner */}
       {error && (
         <div
@@ -757,6 +762,8 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         </div>
       )}
 
+      {filteredLanes.length > 0 && paidCard}
+
       {/* Mobile Map / List Switcher */}
       {!compact && (
         <div
@@ -804,45 +811,16 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             }`
             }`}
         >
-          {filteredLanes.length === 0 ? (
+          {filteredLanes.length === 0 ? paidCard || (
             <div className="glass-card rounded-[24px]">
               <EmptyState
                 icon={<Search className="w-6 h-6" aria-hidden="true" />}
-                title={
-                  parkingType === 'free' && matchingPaidLanes.length > 0
-                    ? 'Not a free lane — Paid parking available here'
-                    : parkingType === 'free'
-                      ? 'No free parking lanes available'
-                      : t('driver.noMatchTitle')
-                }
-                description={
-                  parkingType === 'free' && matchingPaidLanes.length > 0
-                    ? `${matchingPaidLanes.length === 1 ? `${getLaneName(matchingPaidLanes[0], locale)} is available as a Paid lane` : `${matchingPaidLanes.length} Paid lanes are available here`} (${matchingPaidLanes.reduce((sum, l) => sum + (vehicleType === '2W' ? l.free2W : l.free4W), 0)} ${vehicleType} spots free). Switch to Paid to view on the map.`
-                    : parkingType === 'free'
-                      ? 'No free lane matches your selection right now. Switch to Paid parking or try another area.'
-                      : t('driver.noMatchDesc')
-                }
+                title={t('driver.noMatchTitle')}
+                description={t('driver.noMatchDesc')}
                 action={
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    {parkingType === 'free' && matchingPaidLanes.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setParkingType('paid');
-                        }}
-                        className="px-5 py-2.5 text-label-md glass-cta"
-                      >
-                        Show Paid Parking
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      className="px-5 py-2.5 text-label-md glass-pill font-semibold"
-                    >
-                      {t('driver.resetFilters')}
-                    </button>
-                  </div>
+                  <button type="button" onClick={resetFilters} className="px-5 py-2.5 text-label-md glass-pill font-semibold">
+                    {t('driver.resetFilters')}
+                  </button>
                 }
               />
             </div>
@@ -850,7 +828,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             (compact ? filteredLanes.slice(0, 1) : filteredLanes).map((lane) => {
               const isBest = recommended?.id === lane.id;
               const isSelected = selectedLaneId === lane.id;
-              const freeCount = vehicleType === '2W' ? lane.free2W : lane.free4W;
+              const { physical: freeCount, incoming } = vehicleDemand(lane, vehicleType);
               const capCount = vehicleType === '2W' ? lane.capacity2W : lane.capacity4W;
               const distM = laneDistances.get(lane.id);
               const walkMin = distM !== undefined ? computeWalkMinutes(distM) : lane.walkMinutes;
@@ -880,7 +858,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                             {t('driver.bestMatch')}
                           </span>
                         )}
-                        <LaneStatusPill status={lane.status} compact />
+                        <DriverLaneStatus lane={lane} vehicle={vehicleType} />
                         <FeeBadge feeType={lane.feeType} compact />
                         <DataSourceBadge lane={lane} compact />
                         {isSampleLane(lane) && (
@@ -905,13 +883,19 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
 
                   {/* Signature 4-Column Frosted Metric Strip */}
                   <div className="grid grid-cols-4 gap-1.5 p-2.5 rounded-2xl glass-inset text-center">
-                    <div className="flex flex-col items-center gap-0.5">
-                      <ParkingSquare className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
-                      <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
-                        {lane.status === 'DISABLED' ? '—' : `${freeCount}/${capCount}`}
-                      </span>
-                      <span className="text-label-sm text-[var(--pe-ink-muted)]">{t('driver.metricOpen')}</span>
-                    </div>
+                    {incoming > 0 ? (
+                      <div className="@container col-span-2 flex items-center justify-center">
+                        <DemandBadge lane={lane} vehicle={vehicleType} />
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center gap-0.5">
+                        <ParkingSquare className="w-4 h-4 text-[#10b981]" aria-hidden="true" />
+                        <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
+                          {lane.status === 'DISABLED' ? '—' : `${freeCount}/${capCount}`}
+                        </span>
+                        <span className="text-label-sm text-[var(--pe-ink-muted)]">{t('driver.metricOpen')}</span>
+                      </div>
+                    )}
                     <div className="flex flex-col items-center gap-0.5">
                       <Footprints className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
                       <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
@@ -926,23 +910,25 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       </span>
                       <span className="text-label-sm text-[var(--pe-ink-muted)]">{vehicleType}</span>
                     </div>
-                    <div className="flex flex-col items-center gap-0.5">
-                      <ShieldCheck className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
-                      {lane.minutesSinceUpdate <= 60 ? (
-                        <>
-                          <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
-                            {lane.confidence}%
+                    {!incoming && (
+                      <div className="flex flex-col items-center gap-0.5">
+                        <ShieldCheck className="w-4 h-4 text-[var(--pe-ink-muted)]" aria-hidden="true" />
+                        {lane.minutesSinceUpdate <= 60 ? (
+                          <>
+                            <span className="font-mono text-label-md font-bold text-[var(--pe-ink)] tabular-nums">
+                              {lane.confidence}%
+                            </span>
+                            <span className="text-label-sm text-[var(--pe-ink-muted)]">
+                              {formatReportAge(lane.minutesSinceUpdate, t)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-label-sm font-medium text-[var(--pe-ink-muted)] leading-tight">
+                            {t('age.noRecentEstimate')}
                           </span>
-                          <span className="text-label-sm text-[var(--pe-ink-muted)]">
-                            {formatReportAge(lane.minutesSinceUpdate, t)}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-label-sm font-medium text-[var(--pe-ink-muted)] leading-tight">
-                          {t('age.noRecentEstimate')}
-                        </span>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Subtle occupancy bar */}
@@ -1033,16 +1019,18 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                       <MapIcon className="w-4 h-4" aria-hidden="true" />
                     </button>
 
-                    <a
-                      href={lane.googleMapsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Open ${lane.name} in Google Maps`}
-                      title="Open in Google Maps"
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void directions(lane, vehicleType);
+                      }}
+                      aria-label={t('common.directions')}
+                      title={t('common.directions')}
                       className="w-10 h-10 rounded-full glass-pill flex items-center justify-center text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)] transition-colors"
                     >
                       <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                    </a>
+                    </button>
                   </div>
                 </article>
               );
@@ -1060,6 +1048,7 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
               }`
           }
         >
+          {!filteredLanes.length && offerPaid && <div className="mb-3 lg:hidden">{paidCard}</div>}
           <NagpurMap
             lanes={filteredLanes}
             searchRevision={searchRevision}
@@ -1074,9 +1063,10 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
             heightClass={compact ? 'h-[300px]' : 'h-[54vh] min-h-[360px] max-h-[500px] lg:max-h-none lg:h-[630px]'}
             onCheckIn={handleMapCheckIn}
             onReserveLane={handleOpenReserve}
+            onDirections={directions}
             compact={compact}
           />
-          {!compact && !filteredLanes.length && (
+          {!compact && !filteredLanes.length && !offerPaid && (
             <div role="status" className="lg:hidden flex items-center justify-between gap-3 mt-2 px-1 text-sm text-[var(--pe-ink)]">
               <span>{t('driver.noMatchTitle')}</span>
               <button type="button" onClick={resetFilters} className="min-h-11 font-semibold underline">
@@ -1108,6 +1098,12 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
         lane={reserveTarget?.lane ?? null}
         initialVehicleType={reserveTarget?.vehicleType ?? vehicleType}
         onClose={() => setReserveTarget(null)}
+        onSwitchLane={(lane, vehicle) => {
+          if (lane.feeType !== 'free') return handleOpenReserve(lane, vehicle);
+          setReserveTarget(null);
+          setVehicleType(vehicle);
+          showSavedLane(lane.id);
+        }}
       />
 
       {/* Lane Details Bottom Sheet */}
@@ -1134,15 +1130,17 @@ export function DriverPage({ compact = false }: { compact?: boolean }) {
                   <span>{t('driver.reserveSlot')} · {tariffShort}</span>
                 </button>
               )}
-              <a
-                href={detailLane.googleMapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailLane(null);
+                  void directions(detailLane, vehicleType);
+                }}
                 className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-full glass-pill text-label-sm font-semibold text-[var(--pe-ink)] hover:bg-[var(--pe-surface-subtle)]"
               >
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
                 <span>{t('common.directions')}</span>
-              </a>
+              </button>
               <a
                 href={buildWhatsAppShareUrl(detailLane)}
                 target="_blank"

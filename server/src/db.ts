@@ -12,6 +12,8 @@ import type {
   CaptainReportStatus,
   CaptainShift,
   FeeType,
+  IntentSource,
+  LaneDemand,
   ParityOverride,
   ParkingRecord,
   PaymentStatus,
@@ -407,6 +409,13 @@ function rowToAudit(row: RawAuditRow): AuditLogEntry {
   };
 }
 
+export class ParkingConflict extends Error {}
+
+function checkClaimError(error: { code: string; message: string } | null, context: string) {
+  if (error?.code === 'PT409') throw new ParkingConflict(error.message);
+  assertOk(error, context);
+}
+
 export class GullyPassDB {
   private client: SupabaseClient;
 
@@ -622,19 +631,54 @@ export class GullyPassDB {
     assertOk(error, 'updateLanePhotos');
   }
 
-  public async insertCheckIn(checkIn: ActiveCheckIn): Promise<string> {
-    const checkoutToken = crypto.randomBytes(32).toString('hex');
-    const { error } = await this.client.from('check_ins').insert({
-      id: checkIn.id,
-      checkout_token_hash: hashToken(checkoutToken),
-      lane_id: checkIn.laneId,
-      lane_name: checkIn.laneName,
-      vehicle_type: checkIn.vehicleType,
-      driver_label: checkIn.driverLabel,
-      created_at: checkIn.createdAt,
-      expires_at: checkIn.expiresAt,
+  public async registerIntent(laneId: string, vehicle: VehicleType, deviceHash: string, source: IntentSource) {
+    const { data, error } = await this.client.rpc('register_lane_intent', {
+      p_lane_id: laneId, p_vehicle_type: vehicle, p_device_hash: deviceHash, p_source: source,
     });
-    assertOk(error, 'insertCheckIn');
+    assertOk(error, 'registerIntent');
+    return Number(data);
+  }
+
+  public async cancelIntent(laneId: string, deviceHash: string) {
+    const { error } = await this.client.from('lane_intents').update({ status: 'CANCELLED' })
+      .eq('lane_id', laneId).eq('device_hash', deviceHash).eq('status', 'ACTIVE').gt('expires_at', Date.now());
+    assertOk(error, 'cancelIntent');
+  }
+
+  public async expireIntents(nowMs = Date.now()) {
+    const { count, error } = await this.client.from('lane_intents')
+      .update({ status: 'EXPIRED' }, { count: 'exact' }).eq('status', 'ACTIVE').lte('expires_at', nowMs);
+    assertOk(error, 'expireIntents');
+    return count ?? 0;
+  }
+
+  public async laneDemand(): Promise<Map<string, LaneDemand>> {
+    const { data, error } = await this.client.rpc('lane_demand');
+    assertOk(error, 'laneDemand');
+    const demand = new Map<string, LaneDemand>();
+    for (const row of data ?? []) {
+      demand.set(row.lane_id, { enRoute2W: Number(row.en_route_2w), enRoute4W: Number(row.en_route_4w) });
+    }
+    return demand;
+  }
+
+  public async insertCheckIn(checkIn: ActiveCheckIn, deviceHash?: string, limit?: number): Promise<string> {
+    const checkoutToken = crypto.randomBytes(32).toString('hex');
+    const { error } = await this.client.rpc('create_checkin_atomic', {
+      p_device_hash: deviceHash ?? null,
+      p_limit: limit ?? null,
+      p_checkin: {
+        id: checkIn.id,
+        checkout_token_hash: hashToken(checkoutToken),
+        lane_id: checkIn.laneId,
+        lane_name: checkIn.laneName,
+        vehicle_type: checkIn.vehicleType,
+        driver_label: checkIn.driverLabel,
+        created_at: checkIn.createdAt,
+        expires_at: checkIn.expiresAt,
+      },
+    });
+    checkClaimError(error, 'insertCheckIn');
     return checkoutToken;
   }
 
@@ -1474,25 +1518,12 @@ export class GullyPassDB {
     return Number(count ?? 0);
   }
 
-  public async hasOverlappingVehicleBooking(
-    laneId: string,
-    vehicleReg: string,
-    startTime: number,
-    endTime: number
-  ): Promise<boolean> {
-    const canonical = canonicalVehicleReg(vehicleReg);
-    if (!canonical) return false;
-    const { data, error } = await this.client
-      .from('bookings')
-      .select('vehicle_reg')
-      .eq('lane_id', laneId)
-      .in('status', ['CONFIRMED', 'AWAITING_VERIFICATION', 'APPROVED', 'ACTIVE'])
-      .lt('start_time', endTime)
-      .gt('end_time', startTime);
-    assertOk(error, 'hasOverlappingVehicleBooking');
-    return ((data ?? []) as { vehicle_reg: string }[]).some(
-      (r) => canonicalVehicleReg(r.vehicle_reg) === canonical
-    );
+  public async peakClaims(laneId: string, vehicle: VehicleType, start: number, end: number) {
+    const { data, error } = await this.client.rpc('lane_peak_claims', {
+      p_lane_id: laneId, p_vehicle_type: vehicle, p_start: start, p_end: end,
+    });
+    assertOk(error, 'peakClaims');
+    return Number(data);
   }
 
   public async createBooking(input: {
@@ -1507,7 +1538,7 @@ export class GullyPassDB {
     endTime: number;
     durationMinutes: number;
     amountInr: number;
-  }): Promise<{ booking: BookingSummary; qrToken: string }> {
+  }, limit?: number): Promise<{ booking: BookingSummary; qrToken: string }> {
     const now = Date.now();
     const id = `BKG-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     const qrToken = `PK-${crypto.randomBytes(20).toString('base64url')}`;
@@ -1516,9 +1547,9 @@ export class GullyPassDB {
     const initialStatus: BookingStatus =
       input.startTime <= now + 15 * 60 * 1000 ? 'AWAITING_VERIFICATION' : 'CONFIRMED';
 
-    const { data, error } = await this.client
-      .from('bookings')
-      .insert({
+    const { data, error } = await this.client.rpc('create_booking_atomic', {
+      p_limit: limit ?? null,
+      p_booking: {
         id,
         lane_id: input.laneId,
         lane_name: input.laneName,
@@ -1537,10 +1568,9 @@ export class GullyPassDB {
         status: initialStatus,
         created_at: now,
         updated_at: now,
-      })
-      .select('*')
-      .single();
-    assertOk(error, 'createBooking');
+      },
+    }).single();
+    checkClaimError(error, 'createBooking');
 
     await this.addAuditLog({
       actorRole: 'DRIVER',
@@ -1773,22 +1803,14 @@ export class GullyPassDB {
     return this.getBookingById(id);
   }
 
-  public async listTodayActiveBookings(
-    nowMs: number = Date.now()
-  ): Promise<{ id: string; laneId: string; vehicleType: VehicleType }[]> {
-    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-    const istDate = new Date(nowMs + IST_OFFSET_MS);
-    const startOfTodayMs =
-      Date.UTC(istDate.getUTCFullYear(), istDate.getUTCMonth(), istDate.getUTCDate()) - IST_OFFSET_MS;
-    const endOfTodayMs = startOfTodayMs + 24 * 60 * 60 * 1000;
-
+  public async listActiveBookings(nowMs: number): Promise<{ laneId: string; vehicleType: VehicleType }[]> {
     const { data, error } = await this.client
       .from('bookings')
       .select('id, lane_id, vehicle_type')
       .in('status', ['CONFIRMED', 'AWAITING_VERIFICATION', 'APPROVED', 'ACTIVE'])
-      .lt('start_time', endOfTodayMs)
-      .gt('end_time', startOfTodayMs);
-    assertOk(error, 'listTodayActiveBookings');
+      .lte('start_time', nowMs)
+      .gt('end_time', nowMs);
+    assertOk(error, 'listActiveBookings');
     return ((data ?? []) as { id: string; lane_id: string; vehicle_type: VehicleType }[]).map((r) => ({
       id: r.id,
       laneId: r.lane_id,

@@ -107,7 +107,17 @@ export interface PersistedStore {
   claims: RewardClaim[];
 }
 
-export interface ComputedLane extends SeedLane {
+export type IntentSource = 'WEB' | 'WHATSAPP' | 'VOICE';
+
+export interface LaneDemand {
+  enRoute2W: number;
+  enRoute4W: number;
+}
+
+export interface ComputedLane extends SeedLane, LaneDemand {
+  effectiveFree2W: number;
+  effectiveFree4W: number;
+  demandLevel: 'LOW' | 'MODERATE' | 'HIGH_CONTENTION';
   isLegalToday: boolean;
   occupancyScore: number; // 0..1
   confidence: number; // 0..100

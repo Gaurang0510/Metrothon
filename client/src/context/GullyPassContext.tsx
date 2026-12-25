@@ -10,6 +10,7 @@ import type {
   CaptainRegistrationInput,
   CaptainReportStatus,
   CaptainShift,
+  ComputedLane,
   CreateLaneInput,
   DriverLocalBooking,
   FeeType,
@@ -95,7 +96,34 @@ export interface QrVerifyResult {
   error?: string;
 }
 
+interface ActiveIntent {
+  laneId: string;
+  vehicleType: VehicleType;
+  expiresAt: number;
+}
+
+interface IntentResponse {
+  lane: ComputedLane;
+  expiresAt: number;
+  alternatives: ComputedLane[];
+}
+
+const INTENT_KEY = 'gullypass_active_intent_v1';
+
+function readIntent(): ActiveIntent | null {
+  try {
+    const intent = JSON.parse(sessionStorage.getItem(INTENT_KEY) ?? 'null');
+    return intent?.expiresAt > Date.now() ? intent : null;
+  } catch {
+    return null;
+  }
+}
+
 interface GullyPassContextValue {
+  myActiveIntent: ActiveIntent | null;
+  registerLaneIntent: (laneId: string, vehicleType: VehicleType) => Promise<IntentResponse | null>;
+  cancelLaneIntent: (laneId: string) => Promise<void>;
+  rememberIntent: (intent: ActiveIntent) => void;
   state: ServerStateSnapshot | null;
   connected: boolean;
   lastUpdatedAt: number | null;
@@ -141,7 +169,7 @@ interface GullyPassContextValue {
     driverMobile: string;
     startTime: number;
     endTime: number;
-  }) => Promise<{ ok: boolean; booking?: DriverLocalBooking; error?: string }>;
+  }) => Promise<{ ok: boolean; booking?: DriverLocalBooking; error?: string; alternatives?: ComputedLane[] }>;
   markBookingArrived: (bookingId: string, qrToken: string) => Promise<boolean>;
   cancelBooking: (bookingId: string, qrToken: string) => Promise<boolean>;
   completeBooking: (bookingId: string, qrToken?: string) => Promise<boolean>;
@@ -292,6 +320,60 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     setToast(null);
   }, []);
 
+  const [myActiveIntent, setMyActiveIntent] = useState<ActiveIntent | null>(readIntent);
+  const rememberIntent = useCallback((intent: ActiveIntent) => {
+    // Persist before Maps can navigate the current tab away from the app.
+    try {
+      sessionStorage.setItem(INTENT_KEY, JSON.stringify(intent));
+    } catch {
+      // The current tab can still track a trip without storage.
+    }
+    setMyActiveIntent(intent);
+  }, []);
+
+  useEffect(() => {
+    if (!myActiveIntent) {
+      try { sessionStorage.removeItem(INTENT_KEY); } catch { /* storage unavailable */ }
+      return;
+    }
+    const timer = window.setTimeout(() => setMyActiveIntent(null), myActiveIntent.expiresAt - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [myActiveIntent]);
+
+  const registerLaneIntent = useCallback(async (laneId: string, vehicleType: VehicleType) => {
+    try {
+      const res = await fetch('/api/lanes/' + encodeURIComponent(laneId) + '/intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-device-id': getDeviceId() },
+        body: JSON.stringify({ vehicleType, source: 'WEB' }),
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) throw new Error();
+      const result: IntentResponse = await res.json();
+      rememberIntent({ laneId, vehicleType, expiresAt: result.expiresAt });
+      setState(prev => prev && ({
+        ...prev, lanes: prev.lanes.map(lane => lane.id === laneId ? result.lane : lane),
+      }));
+      return result;
+    } catch {
+      showToast(t('intent.unavailable'), 'error');
+      return null;
+    }
+  }, [rememberIntent, showToast, t]);
+
+  const cancelLaneIntent = useCallback(async (laneId: string) => {
+    try {
+      const res = await fetch('/api/lanes/' + encodeURIComponent(laneId) + '/intent', {
+        method: 'DELETE',
+        headers: { 'x-device-id': getDeviceId() },
+      });
+      if (!res.ok) throw new Error();
+      setMyActiveIntent(prev => prev?.laneId === laneId ? null : prev);
+    } catch {
+      showToast(t('intent.cancelError'), 'error');
+    }
+  }, [showToast, t]);
+
   const syncDriverBookings = useCallback(async () => {
     const current = bookingsRef.current;
     if (current.length === 0) return;
@@ -434,6 +516,10 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
 
     fetchStateSnapshot();
     connectStream();
+    const refreshOnReturn = () => {
+      if (!document.hidden && readIntent()) void fetchStateSnapshot(true);
+    };
+    document.addEventListener('visibilitychange', refreshOnReturn);
     const retryTimer = window.setInterval(() => {
       if (!navigator.onLine) return;
       void fetchStateSnapshot(true);
@@ -442,6 +528,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
     return () => {
       isCancelled = true;
       eventSource?.close();
+      document.removeEventListener('visibilitychange', refreshOnReturn);
       window.clearInterval(retryTimer);
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (pollTimer) window.clearInterval(pollTimer);
@@ -752,6 +839,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           return null;
         }
         setState(data.state);
+        setMyActiveIntent(prev => prev?.laneId === laneId && prev.vehicleType === vehicleType ? null : prev);
         setMyCheckInId(data.checkIn.id);
         writeStoredCheckInId(data.checkIn.id);
         showToast(`Checked in (${vehicleType}) at ${data.checkIn.laneName}.`, 'success');
@@ -858,6 +946,9 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify(input),
         });
         const data = await res.json();
+        if (res.status === 409 && Array.isArray(data.alternatives)) {
+          return { ok: false, error: t('intent.lastSpot'), alternatives: data.alternatives as ComputedLane[] };
+        }
         if (!res.ok) return { ok: false, error: authError(data) ?? 'Could not create reservation.' };
         if (data?.state) setState(data.state);
         const full: DriverLocalBooking = { ...data.booking, qrToken: data.qrToken };
@@ -872,7 +963,7 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'Network error creating booking.' };
       }
     },
-    [authError, showToast]
+    [authError, showToast, t]
   );
 
   const markBookingArrived = useCallback(
@@ -1458,13 +1549,19 @@ export function GullyPassProvider({ children }: { children: ReactNode }) {
         if (data?.retryAfterSec) showToast(authError(data) ?? 'Rate limited.', 'error');
         return null;
       }
-      return (await res.json()) as WhatsAppResponse;
+      const result = await res.json();
+      if (result.intent) rememberIntent(result.intent);
+      return result as WhatsAppResponse;
     } catch {
       return null;
     }
-  }, [authError, showToast]);
+  }, [authError, rememberIntent, showToast]);
 
   const value: GullyPassContextValue = {
+    registerLaneIntent,
+    cancelLaneIntent,
+    rememberIntent,
+    myActiveIntent,
     state,
     connected,
     lastUpdatedAt,

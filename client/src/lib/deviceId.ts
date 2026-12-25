@@ -1,3 +1,4 @@
+let sessionId: string | undefined;
 const DEVICE_ID_KEY = 'gullypass_device_id_v1';
 
 export function getDeviceId(): string {
@@ -13,6 +14,11 @@ export function getDeviceId(): string {
     window.localStorage.setItem(DEVICE_ID_KEY, generated);
     return generated;
   } catch {
-    return 'browser-session';
+    if (!sessionId) {
+      sessionId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
+        byte.toString(16).padStart(2, '0')
+      ).join('');
+    }
+    return sessionId;
   }
 }

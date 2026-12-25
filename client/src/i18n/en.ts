@@ -1,5 +1,23 @@
 export const en = {
   // Navigation
+  'intent.free': '{free} free',
+  'intent.heading': '{count} heading here',
+  'intent.crowded': 'Crowded',
+  'intent.question': '{count} drivers are heading here for {free} spots.',
+  'intent.quicker': 'Want a quicker spot nearby?',
+  'intent.noBackup': 'No other spots nearby right now.',
+  'intent.go': 'Go to {lane} ({free} free)',
+  'intent.anyway': 'Go here anyway',
+  'intent.switch': 'Switch to {lane}',
+  'intent.full': '{lane} is full now.',
+  'intent.lastSpot': 'Someone just took the last spot.',
+  'intent.paidNearby': 'Paid parking available nearby',
+  'intent.showPaid': 'Show paid parking',
+  'intent.captain': '{count} drivers on the way',
+  'intent.captainOne': '1 driver on the way',
+  'intent.unavailable': 'Live traffic updates unavailable.',
+  'intent.cancelError': 'Could not cancel this trip. Try again.',
+
   'nav.driver': 'Driver',
   'nav.captain': 'Captain',
   'nav.admin': 'Admin',
